@@ -1,0 +1,67 @@
+@use '@foblex/flow/styles' as flow;
+
+@include flow.theme-tokens();
+@include flow.theme-all();
+
+:root {
+  --ff-flow-background-color: var(--surface);
+  --ff-canvas-background-color: transparent;
+  --ff-background-line-color: var(--grid-line);
+  --ff-connection-color: var(--line-strong);
+  --ff-connection-selected-color: var(--primary);
+  --ff-connection-hover-color: var(--primary);
+  --ff-marker-color: var(--line-strong);
+  --ff-minimap-background-color: var(--surface);
+  --ff-minimap-border-color: var(--line);
+  --ff-minimap-node-color: var(--line-strong);
+  --ff-minimap-node-selected-color: var(--primary);
+  --ff-minimap-view-color: rgb(36 87 214 / 12%);
+  --ff-selection-area-color: rgb(36 87 214 / 12%);
+  --ff-selection-area-border-color: var(--primary);
+}
+
+/* Arrows end at the border of the component, so a connected input does not need its own mark. */
+f-flow .port.port {
+  position: absolute;
+  top: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  transform: none;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: crosshair;
+  &.in {
+    left: -5px;
+    right: auto;
+  }
+  &.out {
+    left: auto;
+    right: -7px;
+  }
+  &.in.f-connector-connected {
+    opacity: 0;
+  }
+  &:hover,
+  &.f-connector-connectable {
+    opacity: 1;
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+}
+
+f-connection {
+  .f-connection-drag-handle {
+    display: none;
+  }
+  &.is-async .f-connection-path {
+    stroke-dasharray: 7 5;
+  }
+  &.is-faded {
+    opacity: 0.18;
+  }
+  &.is-lit {
+    --ff-connection-color: var(--accent);
+    --ff-marker-color: var(--accent);
+  }
+}

@@ -1,0 +1,18 @@
+# Database for development, with the backend and the frontend running outside Docker:
+#   docker compose -f docker-compose.dev.yml up -d
+name: archstudio-dev
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: archstudio
+      POSTGRES_USER: archstudio
+      POSTGRES_PASSWORD: archstudio
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
+volumes:
+  postgres-data:

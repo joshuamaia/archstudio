@@ -1,0 +1,557 @@
+# components: key: [TYPE, name, {properties}]   connections: [source, target, PROTOCOL, {properties}]
+defaults:
+  svc: &svc {replicas: 3, capacityRps: 250, latencyMs: 40, timeoutMs: 2000, retry: true, circuitBreaker: true, healthCheck: true, authentication: OAUTH2, logging: true, metrics: true, tracing: true, recoveryStrategy: RESTART, criticality: HIGH}
+  edge: &edge {replicas: 2, capacityRps: 3000, latencyMs: 5, authentication: OIDC, rateLimiting: true, encryptionInTransit: true, healthCheck: true, timeoutMs: 5000, logging: true, metrics: true, tracing: true, recoveryStrategy: FAILOVER, criticality: CRITICAL}
+  db: &db {replicas: 2, capacityRps: 1500, latencyMs: 8, backup: true, encryptionAtRest: true, recoveryStrategy: FAILOVER, storageGb: 200, storageType: SSD, authentication: BASIC, metrics: true, logging: true, criticality: CRITICAL}
+  broker: &broker {replicas: 3, capacityRps: 5000, latencyMs: 5, encryptionAtRest: true, authentication: MTLS, recoveryStrategy: FAILOVER, maxQueueDepth: 1000000, metrics: true, logging: true, criticality: HIGH}
+  worker: &worker {replicas: 2, consumerRate: 150, capacityRps: 150, latencyMs: 60, idempotent: true, retry: true, healthCheck: true, logging: true, metrics: true, tracing: true, recoveryStrategy: RESTART, authentication: MTLS}
+  tool: &tool {replicas: 1, criticality: LOW}
+  call: &call {encrypted: true, timeoutMs: 1000, retryAttempts: 2, circuitBreaker: true, latencyMs: 2}
+  user: &user {encrypted: true, timeoutMs: 10000, latencyMs: 30}
+  sql: &sql {encrypted: true, timeoutMs: 800, retryAttempts: 1, latencyMs: 1}
+  msg: &msg {encrypted: true, retryAttempts: 5, latencyMs: 5}
+
+templates:
+  traditional-monolith:
+    en:
+      name: Traditional monolith
+      description: One application, one database and a load balancer. The shortest path from an idea to production.
+      requirements: [Small team, Moderate and predictable load, One release cadence]
+      advantages: [Simple deployment and debugging, ACID transactions across the whole domain, Low infrastructure cost]
+      disadvantages: [Scales only as a whole, Boundaries erode over time, One defect can affect every feature]
+      tradeOffs: [Operational simplicity in exchange for independent scaling, Fast start in exchange for later refactoring]
+      recommended: [MVPs and internal tools, Teams of up to eight people]
+      notRecommended: [Many teams releasing independently, Parts of the system with very different load profiles]
+    pt:
+      name: Monólito tradicional
+      description: Uma aplicação, um banco e um balanceador. O caminho mais curto entre a ideia e a produção.
+      requirements: [Equipe pequena, Carga moderada e previsível, Uma única cadência de entrega]
+      advantages: [Implantação e depuração simples, Transações ACID em todo o domínio, Baixo custo de infraestrutura]
+      disadvantages: [Escala apenas como um todo, As fronteiras se desgastam com o tempo, Um defeito pode afetar todas as funcionalidades]
+      tradeOffs: [Simplicidade operacional em troca de escala independente, Início rápido em troca de refatoração futura]
+      recommended: [MVPs e ferramentas internas, Equipes de até oito pessoas]
+      notRecommended: [Muitas equipes entregando de forma independente, Partes do sistema com perfis de carga muito diferentes]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      lb: [LOAD_BALANCER, Load balancer, *edge]
+      app: [MONOLITH, Business application, {<<: *svc, replicas: 2, capacityRps: 400}]
+      db: [POSTGRESQL, Main database, *db]
+      logs: [LOG_AGGREGATOR, Logs, *tool]
+    connections:
+      - [web, lb, HTTP, *user]
+      - [lb, app, HTTP, *call]
+      - [app, db, JDBC, {<<: *sql, callsPerRequest: 2}]
+      - [app, logs, TCP, *msg]
+
+  modular-monolith:
+    en:
+      name: Modular monolith
+      description: One deployable unit with explicit module boundaries, a cache and an outbox feeding asynchronous work.
+      requirements: [Clear domain boundaries, Independent evolution of modules, Simple operations]
+      advantages: [Refactoring inside one codebase, In-process calls without network failures, Modules can be extracted later]
+      disadvantages: [Requires discipline and architecture tests, Shared runtime and release]
+      tradeOffs: [Module isolation without distribution costs, Shared process in exchange for simpler consistency]
+      recommended: [Growing products whose boundaries are still being discovered, Teams that want to postpone microservices]
+      notRecommended: [Modules that need different runtimes, Strict fault isolation between capabilities]
+    pt:
+      name: Monólito modular
+      description: Uma unidade implantável com fronteiras explícitas entre módulos, cache e outbox alimentando trabalho assíncrono.
+      requirements: [Fronteiras de domínio claras, Evolução independente dos módulos, Operação simples]
+      advantages: [Refatoração em uma única base de código, Chamadas em processo sem falhas de rede, Módulos podem ser extraídos depois]
+      disadvantages: [Exige disciplina e testes arquiteturais, Runtime e entrega compartilhados]
+      tradeOffs: [Isolamento de módulos sem custos de distribuição, Processo compartilhado em troca de consistência mais simples]
+      recommended: [Produtos em crescimento com fronteiras ainda em descoberta, Equipes que desejam adiar microsserviços]
+      notRecommended: [Módulos que precisam de runtimes diferentes, Isolamento estrito de falhas entre capacidades]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      proxy: [REVERSE_PROXY, Reverse proxy, *edge]
+      app: [MODULAR_MONOLITH, "Core (orders, billing, catalog)", {<<: *svc, capacityRps: 400, cache: true}]
+      cache: [REDIS, Cache, {<<: *db, capacityRps: 20000, latencyMs: 1, cacheHitRatio: 0.7, criticality: MEDIUM}]
+      db: [POSTGRESQL, Database (schema per module), *db]
+      queue: [RABBITMQ, Outbox queue, *broker]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, *broker]
+      worker: [WORKER, Notification worker, *worker]
+      otel: [OPENTELEMETRY, Telemetry collector, *tool]
+    connections:
+      - [web, proxy, HTTP, *user]
+      - [proxy, app, HTTP, *call]
+      - [app, cache, TCP, {<<: *sql, fallback: true}]
+      - [app, db, JDBC, {<<: *sql, callsPerRequest: 2}]
+      - [app, queue, MESSAGING, {<<: *msg, callsPerRequest: 0.2}]
+      - [queue, worker, MESSAGING, *msg]
+      - [queue, dlq, MESSAGING, {<<: *msg, callsPerRequest: 0}]
+      - [app, otel, GRPC, *msg]
+      - [worker, otel, GRPC, *msg]
+
+  microservices-gateway:
+    en:
+      name: Microservices with API Gateway
+      description: Independent services behind a gateway, each owning its data, with central identity and telemetry.
+      requirements: [Independent deployments, Domain ownership by team, Mature automation and observability]
+      advantages: [Independent scaling and releases, Fault isolation, Technology freedom per service]
+      disadvantages: [Distributed failures and latency, Eventual consistency between services, Higher operational cost]
+      tradeOffs: [Team autonomy in exchange for operational complexity, Local data ownership in exchange for cross-service queries]
+      recommended: [Several autonomous teams, Capabilities with distinct load profiles]
+      notRecommended: [Small teams, Domains whose boundaries are unknown]
+    pt:
+      name: Microsserviços com API Gateway
+      description: Serviços independentes atrás de um gateway, cada um dono de seus dados, com identidade e telemetria centrais.
+      requirements: [Implantações independentes, Domínios sob responsabilidade de cada equipe, Automação e observabilidade maduras]
+      advantages: [Escala e entregas independentes, Isolamento de falhas, Liberdade tecnológica por serviço]
+      disadvantages: [Falhas e latência distribuídas, Consistência eventual entre serviços, Maior custo operacional]
+      tradeOffs: [Autonomia das equipes em troca de complexidade operacional, Dados locais em troca de consultas entre serviços]
+      recommended: [Várias equipes autônomas, Capacidades com perfis de carga distintos]
+      notRecommended: [Equipes pequenas, Domínios com fronteiras desconhecidas]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      mobile: [MOBILE_APPLICATION, Mobile client, {entryPoint: true}]
+      gw: [API_GATEWAY, API gateway, *edge]
+      idp: [KEYCLOAK, Identity, {<<: *svc, authentication: OIDC, capacityRps: 800}]
+      customers: [MICROSERVICE, Customers, *svc]
+      orders: [MICROSERVICE, Orders, *svc]
+      payments: [MICROSERVICE, Payments, {<<: *svc, criticality: CRITICAL, fallback: true}]
+      cdb: [POSTGRESQL, Customers DB, *db]
+      odb: [POSTGRESQL, Orders DB, *db]
+      pdb: [POSTGRESQL, Payments DB, *db]
+      otel: [OPENTELEMETRY, Telemetry collector, *tool]
+      prom: [PROMETHEUS, Metrics, *tool]
+    connections:
+      - [web, gw, HTTP, *user]
+      - [mobile, gw, HTTP, *user]
+      - [gw, idp, HTTP, {<<: *call, callsPerRequest: 0.1}]
+      - [gw, customers, REST, {<<: *call, callsPerRequest: 0.4}]
+      - [gw, orders, REST, {<<: *call, callsPerRequest: 0.6}]
+      - [orders, payments, GRPC, {<<: *call, callsPerRequest: 0.3, fallback: true}]
+      - [customers, cdb, JDBC, *sql]
+      - [orders, odb, JDBC, *sql]
+      - [payments, pdb, JDBC, *sql]
+      - [customers, otel, GRPC, *msg]
+      - [orders, otel, GRPC, *msg]
+      - [payments, otel, GRPC, *msg]
+      - [otel, prom, HTTP, *msg]
+
+  event-driven:
+    en:
+      name: Event-driven architecture
+      description: Producers publish facts to a durable log and consumers react at their own pace.
+      requirements: [Temporal decoupling, Several consumers per event, Tolerance to eventual consistency]
+      advantages: [New consumers without changing producers, Absorbs bursts, Replay of past events]
+      disadvantages: [Harder end-to-end tracing, Ordering and duplication must be handled, Schema evolution needs governance]
+      tradeOffs: [Low coupling in exchange for eventual consistency, Elasticity in exchange for harder debugging]
+      recommended: [Integration between domains, Irregular load with bursts]
+      notRecommended: [Flows that need an immediate answer, Simple CRUD systems]
+    pt:
+      name: Arquitetura orientada a eventos
+      description: Produtores publicam fatos em um log durável e consumidores reagem no próprio ritmo.
+      requirements: [Desacoplamento temporal, Vários consumidores por evento, Tolerância à consistência eventual]
+      advantages: [Novos consumidores sem alterar produtores, Absorção de picos, Reprocessamento de eventos passados]
+      disadvantages: [Rastreamento ponta a ponta mais difícil, Ordem e duplicidade precisam ser tratadas, Evolução de schemas exige governança]
+      tradeOffs: [Baixo acoplamento em troca de consistência eventual, Elasticidade em troca de depuração mais difícil]
+      recommended: [Integração entre domínios, Carga irregular com picos]
+      notRecommended: [Fluxos que exigem resposta imediata, Sistemas CRUD simples]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      gw: [API_GATEWAY, API gateway, *edge]
+      orders: [MICROSERVICE, Order service, *svc]
+      odb: [POSTGRESQL, Orders DB, *db]
+      kafka: [APACHE_KAFKA, Event log, *broker]
+      billing: [MESSAGE_CONSUMER, Billing consumer, *worker]
+      stock: [MESSAGE_CONSUMER, Stock consumer, *worker]
+      notify: [MESSAGE_CONSUMER, Notification consumer, *worker]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, *broker]
+      sdb: [MONGODB, Stock DB, *db]
+      otel: [OPENTELEMETRY, Telemetry collector, *tool]
+    connections:
+      - [web, gw, HTTP, *user]
+      - [gw, orders, REST, *call]
+      - [orders, odb, JDBC, *sql]
+      - [orders, kafka, EVENT, {<<: *msg, callsPerRequest: 0.5}]
+      - [kafka, billing, EVENT, *msg]
+      - [kafka, stock, EVENT, *msg]
+      - [kafka, notify, EVENT, *msg]
+      - [kafka, dlq, EVENT, {<<: *msg, callsPerRequest: 0}]
+      - [stock, sdb, TCP, *sql]
+      - [orders, otel, GRPC, *msg]
+      - [billing, otel, GRPC, *msg]
+
+  cqrs:
+    en:
+      name: CQRS
+      description: Separate write and read models, synchronised by events, so that each side is optimised on its own.
+      requirements: [Read load much higher than write load, Queries that do not fit the transactional model]
+      advantages: [Independent scaling of reads and writes, Query models shaped for screens]
+      disadvantages: [Delay between write and read models, More moving parts]
+      tradeOffs: [Read performance in exchange for eventual consistency, Clear models in exchange for duplicated data]
+      recommended: [Complex search and reporting, High read-to-write ratio]
+      notRecommended: [Simple domains, Screens that must read their own writes immediately]
+    pt:
+      name: CQRS
+      description: Modelos de escrita e leitura separados e sincronizados por eventos, cada lado otimizado de forma independente.
+      requirements: [Carga de leitura muito maior que a de escrita, Consultas que não se encaixam no modelo transacional]
+      advantages: [Escala independente de leitura e escrita, Modelos de consulta moldados para as telas]
+      disadvantages: [Atraso entre os modelos de escrita e leitura, Mais partes móveis]
+      tradeOffs: [Desempenho de leitura em troca de consistência eventual, Modelos claros em troca de dados duplicados]
+      recommended: [Buscas e relatórios complexos, Alta proporção de leitura]
+      notRecommended: [Domínios simples, Telas que precisam ler a própria escrita imediatamente]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      gw: [API_GATEWAY, API gateway, *edge]
+      cmd: [MICROSERVICE, Command API, *svc]
+      qry: [MICROSERVICE, Query API, {<<: *svc, replicas: 4, capacityRps: 500}]
+      wdb: [POSTGRESQL, Write model, *db]
+      bus: [APACHE_KAFKA, Domain events, *broker]
+      proj: [WORKER, Projection worker, *worker]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, *broker]
+      rdb: [ELASTICSEARCH, Read model, {<<: *db, capacityRps: 4000}]
+      prom: [PROMETHEUS, Metrics, *tool]
+    connections:
+      - [web, gw, HTTP, *user]
+      - [gw, cmd, REST, {<<: *call, callsPerRequest: 0.1}]
+      - [gw, qry, REST, {<<: *call, callsPerRequest: 0.9}]
+      - [cmd, wdb, JDBC, *sql]
+      - [cmd, bus, EVENT, *msg]
+      - [bus, proj, EVENT, *msg]
+      - [bus, dlq, EVENT, {<<: *msg, callsPerRequest: 0}]
+      - [proj, rdb, HTTP, *sql]
+      - [qry, rdb, HTTP, *sql]
+      - [prom, cmd, HTTP, *call]
+      - [prom, qry, HTTP, *call]
+
+  event-sourcing:
+    en:
+      name: Event Sourcing
+      description: State is derived from an append-only sequence of events, with snapshots and rebuildable projections.
+      requirements: [Complete audit trail, Reconstruction of past states]
+      advantages: [Full history by design, New projections from old events, Natural fit with CQRS]
+      disadvantages: [Event schemas live forever, Steep learning curve, Personal data removal needs planning]
+      tradeOffs: [Auditability in exchange for complexity, Append-only writes in exchange for projection maintenance]
+      recommended: [Financial ledgers, Regulated domains]
+      notRecommended: [CRUD without audit needs, Teams new to eventual consistency]
+    pt:
+      name: Event Sourcing
+      description: O estado é derivado de uma sequência de eventos somente de inclusão, com snapshots e projeções reconstruíveis.
+      requirements: [Trilha de auditoria completa, Reconstrução de estados passados]
+      advantages: [Histórico completo por concepção, Novas projeções a partir de eventos antigos, Combinação natural com CQRS]
+      disadvantages: [Schemas de eventos vivem para sempre, Curva de aprendizado acentuada, Remoção de dados pessoais exige planejamento]
+      tradeOffs: [Auditabilidade em troca de complexidade, Escritas de inclusão em troca de manutenção de projeções]
+      recommended: [Razões contábeis, Domínios regulados]
+      notRecommended: [CRUD sem necessidade de auditoria, Equipes sem experiência com consistência eventual]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      gw: [API_GATEWAY, API gateway, *edge]
+      ledger: [MICROSERVICE, Ledger commands, *svc]
+      store: [POSTGRESQL, Event store, {<<: *db, storageGb: 500}]
+      snap: [OBJECT_STORAGE, Aggregate snapshots, {backup: true, encryptionAtRest: true, recoveryStrategy: MULTI_ZONE, managed: true, storageGb: 100}]
+      bus: [APACHE_KAFKA, Event stream, *broker]
+      proj: [MESSAGE_CONSUMER, Balance projection, *worker]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, *broker]
+      view: [MONGODB, Balance view, *db]
+      query: [MICROSERVICE, Balance queries, *svc]
+      otel: [OPENTELEMETRY, Telemetry collector, *tool]
+    connections:
+      - [web, gw, HTTP, *user]
+      - [gw, ledger, REST, {<<: *call, callsPerRequest: 0.3}]
+      - [gw, query, REST, {<<: *call, callsPerRequest: 0.7}]
+      - [ledger, store, JDBC, *sql]
+      - [ledger, snap, HTTP, {<<: *sql, callsPerRequest: 0.01}]
+      - [ledger, bus, EVENT, *msg]
+      - [bus, proj, EVENT, *msg]
+      - [bus, dlq, EVENT, {<<: *msg, callsPerRequest: 0}]
+      - [proj, view, TCP, *sql]
+      - [query, view, TCP, *sql]
+      - [ledger, otel, GRPC, *msg]
+      - [query, otel, GRPC, *msg]
+
+  saga:
+    en:
+      name: Saga pattern
+      description: A long-running business transaction coordinated by an orchestrator with compensating actions.
+      requirements: [Transaction spanning several services, Defined compensation for every step]
+      advantages: [No distributed locks, Explicit and observable workflow, Recovery after partial failures]
+      disadvantages: [Compensations are business logic to maintain, Intermediate states are visible]
+      tradeOffs: [Availability in exchange for isolation, Central orchestration in exchange for a critical component]
+      recommended: [Order fulfilment and travel booking, Processes with several owners]
+      notRecommended: [Operations that fit one local transaction, Steps that cannot be compensated]
+    pt:
+      name: Padrão Saga
+      description: Transação de negócio de longa duração coordenada por um orquestrador com ações compensatórias.
+      requirements: [Transação que atravessa vários serviços, Compensação definida para cada etapa]
+      advantages: [Sem bloqueios distribuídos, Fluxo explícito e observável, Recuperação após falhas parciais]
+      disadvantages: [Compensações são regra de negócio a manter, Estados intermediários ficam visíveis]
+      tradeOffs: [Disponibilidade em troca de isolamento, Orquestração central em troca de um componente crítico]
+      recommended: [Atendimento de pedidos e reservas de viagem, Processos com vários responsáveis]
+      notRecommended: [Operações que cabem em uma transação local, Etapas que não podem ser compensadas]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      gw: [API_GATEWAY, API gateway, *edge]
+      orch: [MICROSERVICE, Saga orchestrator, {<<: *svc, criticality: CRITICAL}]
+      sdb: [POSTGRESQL, Saga state, *db]
+      bus: [RABBITMQ, Commands and replies, *broker]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, *broker]
+      pay: [WORKER, Payment participant, *worker]
+      inv: [WORKER, Inventory participant, *worker]
+      ship: [WORKER, Shipping participant, *worker]
+      paydb: [POSTGRESQL, Payment DB, *db]
+      invdb: [POSTGRESQL, Inventory DB, *db]
+      jaeger: [JAEGER, Tracing, *tool]
+    connections:
+      - [web, gw, HTTP, *user]
+      - [gw, orch, REST, *call]
+      - [orch, sdb, JDBC, *sql]
+      - [orch, bus, MESSAGING, {<<: *msg, callsPerRequest: 0.3}]
+      - [bus, pay, MESSAGING, *msg]
+      - [bus, inv, MESSAGING, *msg]
+      - [bus, ship, MESSAGING, *msg]
+      - [bus, dlq, MESSAGING, {<<: *msg, callsPerRequest: 0}]
+      - [pay, paydb, JDBC, *sql]
+      - [inv, invdb, JDBC, *sql]
+      - [orch, jaeger, GRPC, *msg]
+
+  serverless:
+    en:
+      name: Serverless
+      description: Managed functions, queue and database that scale with demand and cost nothing while idle.
+      requirements: [Irregular traffic, Minimal operations, Short executions]
+      advantages: [Scales to zero, No servers to maintain, Pay per use]
+      disadvantages: [Cold starts, Provider lock-in, Execution limits]
+      tradeOffs: [Operational simplicity in exchange for portability, Elasticity in exchange for variable latency]
+      recommended: [Webhooks and automations, Products with uncertain demand]
+      notRecommended: [Constant high load, Strict latency requirements]
+    pt:
+      name: Serverless
+      description: Funções, fila e banco gerenciados que escalam com a demanda e não custam enquanto ociosos.
+      requirements: [Tráfego irregular, Operação mínima, Execuções curtas]
+      advantages: [Escala até zero, Sem servidores para manter, Pagamento por uso]
+      disadvantages: [Cold start, Dependência do provedor, Limites de execução]
+      tradeOffs: [Simplicidade operacional em troca de portabilidade, Elasticidade em troca de latência variável]
+      recommended: [Webhooks e automações, Produtos com demanda incerta]
+      notRecommended: [Carga alta e constante, Requisitos rígidos de latência]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      cdn: [CDN, Static content, {managed: true, encryptionInTransit: true, capacityRps: 50000, latencyMs: 5}]
+      gw: [API_GATEWAY, Managed API gateway, {<<: *edge, managed: true}]
+      fn: [SERVERLESS_FUNCTION, API function, {<<: *svc, managed: true, autoscaling: true, maxReplicas: 100, replicas: 10, capacityRps: 50}]
+      table: [DYNAMODB, Application table, {<<: *db, managed: true, capacityRps: 10000}]
+      queue: [AMAZON_SQS, Job queue, {<<: *broker, managed: true}]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, {<<: *broker, managed: true}]
+      job: [SERVERLESS_FUNCTION, Job function, {<<: *worker, managed: true, autoscaling: true, maxReplicas: 50}]
+      files: [OBJECT_STORAGE, Files, {backup: true, encryptionAtRest: true, recoveryStrategy: MULTI_ZONE, managed: true}]
+      logs: [LOG_AGGREGATOR, Managed logs, *tool]
+    connections:
+      - [web, cdn, HTTP, *user]
+      - [web, gw, HTTP, *user]
+      - [gw, fn, HTTP, *call]
+      - [fn, table, HTTP, *sql]
+      - [fn, queue, MESSAGING, {<<: *msg, callsPerRequest: 0.2}]
+      - [queue, job, MESSAGING, *msg]
+      - [queue, dlq, MESSAGING, {<<: *msg, callsPerRequest: 0}]
+      - [job, files, HTTP, *sql]
+      - [fn, logs, HTTP, *msg]
+      - [job, logs, HTTP, *msg]
+
+  bff:
+    en:
+      name: Backend for Frontend
+      description: One adapter per client aggregates shared services and delivers payloads shaped for each experience.
+      requirements: [Clients with different needs, Shared domain services]
+      advantages: [Smaller payloads and fewer round trips, Frontend teams own their API, Tokens stay on the server]
+      disadvantages: [Duplicated orchestration code, One more hop in the request path]
+      tradeOffs: [Client autonomy in exchange for more deployables, Aggregation in exchange for latency]
+      recommended: [Web and mobile with distinct flows, Hiding legacy APIs]
+      notRecommended: [A single client, Aggregation already solved by the gateway]
+    pt:
+      name: Arquitetura com BFF
+      description: Um adaptador por cliente agrega serviços compartilhados e entrega respostas moldadas para cada experiência.
+      requirements: [Clientes com necessidades diferentes, Serviços de domínio compartilhados]
+      advantages: [Respostas menores e menos idas e voltas, Equipes de front-end donas da própria API, Tokens permanecem no servidor]
+      disadvantages: [Código de orquestração duplicado, Um salto a mais no caminho da requisição]
+      tradeOffs: [Autonomia dos clientes em troca de mais implantações, Agregação em troca de latência]
+      recommended: [Web e mobile com fluxos distintos, Ocultar APIs legadas]
+      notRecommended: [Um único cliente, Agregação já resolvida pelo gateway]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      mobile: [MOBILE_APPLICATION, Mobile client, {entryPoint: true}]
+      lb: [LOAD_BALANCER, Load balancer, *edge]
+      wbff: [BFF, Web BFF, {<<: *svc, fallback: true}]
+      mbff: [BFF, Mobile BFF, {<<: *svc, fallback: true}]
+      idp: [IDENTITY_PROVIDER, Identity provider, {<<: *svc, authentication: OIDC}]
+      profile: [MICROSERVICE, Profile, *svc]
+      catalog: [MICROSERVICE, Catalog, {<<: *svc, cache: true}]
+      pdb: [POSTGRESQL, Profile DB, *db]
+      cdb: [MONGODB, Catalog DB, *db]
+      cache: [REDIS, Catalog cache, {<<: *db, capacityRps: 20000, latencyMs: 1, cacheHitRatio: 0.8, criticality: MEDIUM}]
+      otel: [OPENTELEMETRY, Telemetry collector, *tool]
+    connections:
+      - [web, lb, HTTP, *user]
+      - [mobile, lb, HTTP, *user]
+      - [lb, wbff, HTTP, {<<: *call, callsPerRequest: 0.5}]
+      - [lb, mbff, HTTP, {<<: *call, callsPerRequest: 0.5}]
+      - [wbff, idp, HTTP, {<<: *call, callsPerRequest: 0.1}]
+      - [mbff, idp, HTTP, {<<: *call, callsPerRequest: 0.1}]
+      - [wbff, profile, REST, *call]
+      - [wbff, catalog, REST, {<<: *call, fallback: true}]
+      - [mbff, profile, REST, *call]
+      - [mbff, catalog, REST, {<<: *call, fallback: true}]
+      - [profile, pdb, JDBC, *sql]
+      - [catalog, cache, TCP, {<<: *sql, fallback: true}]
+      - [catalog, cdb, TCP, *sql]
+      - [wbff, otel, GRPC, *msg]
+      - [mbff, otel, GRPC, *msg]
+
+  ecommerce:
+    en:
+      name: E-commerce platform
+      description: Catalogue, cart, checkout and fulfilment with caching, search, events and an external payment provider.
+      requirements: [Seasonal peaks, Consistent checkout, Fast catalogue navigation]
+      advantages: [Catalogue survives checkout failures, Peaks absorbed by cache and queue, Search tuned separately]
+      disadvantages: [Stock may be briefly outdated, Many components to operate]
+      tradeOffs: [Fast browsing in exchange for slightly stale data, Asynchronous fulfilment in exchange for order status tracking]
+      recommended: [Stores with seasonal campaigns, Multi-channel sales]
+      notRecommended: [Very small catalogues, Teams without operational support]
+    pt:
+      name: Plataforma de e-commerce
+      description: Catálogo, carrinho, checkout e entrega com cache, busca, eventos e provedor de pagamento externo.
+      requirements: [Picos sazonais, Checkout consistente, Navegação rápida no catálogo]
+      advantages: [O catálogo sobrevive a falhas no checkout, Picos absorvidos por cache e fila, Busca ajustada separadamente]
+      disadvantages: [O estoque pode ficar brevemente desatualizado, Muitos componentes para operar]
+      tradeOffs: [Navegação rápida em troca de dados levemente defasados, Entrega assíncrona em troca de acompanhamento de status]
+      recommended: [Lojas com campanhas sazonais, Vendas em vários canais]
+      notRecommended: [Catálogos muito pequenos, Equipes sem apoio operacional]
+    components:
+      shop: [WEB_APPLICATION, Storefront, {entryPoint: true}]
+      app: [MOBILE_APPLICATION, Shopping app, {entryPoint: true}]
+      waf: [WEB_APPLICATION_FIREWALL, WAF, {<<: *edge, authentication: NONE}]
+      gw: [API_GATEWAY, API gateway, *edge]
+      idp: [KEYCLOAK, Customer identity, {<<: *svc, authentication: OIDC}]
+      catalog: [MICROSERVICE, Catalog, {<<: *svc, replicas: 4, capacityRps: 500, cache: true}]
+      cart: [MICROSERVICE, Cart, *svc]
+      checkout: [MICROSERVICE, Checkout, {<<: *svc, criticality: CRITICAL, fallback: true}]
+      psp: [EXTERNAL_API, Payment provider, {external: true, availability: 99.9, latencyMs: 300, authentication: OAUTH2, capacityRps: 500}]
+      cache: [REDIS, Catalog cache, {<<: *db, capacityRps: 30000, latencyMs: 1, cacheHitRatio: 0.85, criticality: MEDIUM}]
+      search: [ELASTICSEARCH, Product search, {<<: *db, capacityRps: 2000, latencyMs: 20, criticality: HIGH}]
+      cdb: [POSTGRESQL, Catalog DB, *db]
+      cartdb: [REDIS, Cart store, {<<: *db, capacityRps: 20000, latencyMs: 1}]
+      odb: [POSTGRESQL, Orders DB, *db]
+      bus: [APACHE_KAFKA, Order events, *broker]
+      ship: [MESSAGE_CONSUMER, Fulfilment, *worker]
+      mail: [MESSAGE_CONSUMER, Notifications, *worker]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, *broker]
+      otel: [OPENTELEMETRY, Telemetry collector, *tool]
+      graf: [GRAFANA, Dashboards, *tool]
+    connections:
+      - [shop, waf, HTTP, *user]
+      - [app, waf, HTTP, *user]
+      - [waf, gw, HTTP, *call]
+      - [gw, idp, HTTP, {<<: *call, callsPerRequest: 0.05}]
+      - [gw, catalog, REST, {<<: *call, callsPerRequest: 0.8}]
+      - [gw, cart, REST, {<<: *call, callsPerRequest: 0.15}]
+      - [gw, checkout, REST, {<<: *call, callsPerRequest: 0.05}]
+      - [catalog, cache, TCP, {<<: *sql, fallback: true}]
+      - [catalog, search, HTTP, {<<: *sql, callsPerRequest: 0.4, fallback: true}]
+      - [catalog, cdb, JDBC, *sql]
+      - [cart, cartdb, TCP, *sql]
+      - [checkout, psp, REST, {<<: *call, timeoutMs: 3000, fallback: true}]
+      - [checkout, odb, JDBC, *sql]
+      - [checkout, bus, EVENT, *msg]
+      - [bus, ship, EVENT, *msg]
+      - [bus, mail, EVENT, *msg]
+      - [bus, dlq, EVENT, {<<: *msg, callsPerRequest: 0}]
+      - [catalog, otel, GRPC, *msg]
+      - [cart, otel, GRPC, *msg]
+      - [checkout, otel, GRPC, *msg]
+      - [otel, graf, HTTP, *msg]
+
+  document-processing:
+    en:
+      name: Document processing platform
+      description: Uploads are stored, queued and processed by extraction workers, with full-text search over the results.
+      requirements: [Large files, Processing time of seconds or minutes, Traceability per document]
+      advantages: [Uploads never wait for processing, Workers scale with the queue, Reprocessing from the original file]
+      disadvantages: [Status must be communicated to users, Poison documents need a specific flow]
+      tradeOffs: [Throughput in exchange for immediate results, Original files retained in exchange for storage cost]
+      recommended: [Contracts and invoices, Digital archives]
+      notRecommended: [Small synchronous conversions, Files that cannot be stored]
+    pt:
+      name: Plataforma de processamento de documentos
+      description: Os envios são armazenados, enfileirados e processados por workers de extração, com busca textual sobre os resultados.
+      requirements: [Arquivos grandes, Processamento de segundos ou minutos, Rastreabilidade por documento]
+      advantages: [O envio nunca espera o processamento, Workers escalam com a fila, Reprocessamento a partir do original]
+      disadvantages: [O status precisa ser comunicado aos usuários, Documentos inválidos exigem um fluxo específico]
+      tradeOffs: [Vazão em troca de resultado imediato, Originais retidos em troca de custo de armazenamento]
+      recommended: [Contratos e notas fiscais, Acervos digitais]
+      notRecommended: [Conversões síncronas pequenas, Arquivos que não podem ser armazenados]
+    components:
+      web: [WEB_APPLICATION, Document portal, {entryPoint: true}]
+      gw: [API_GATEWAY, API gateway, *edge]
+      ingest: [MICROSERVICE, Ingestion API, *svc]
+      files: [OBJECT_STORAGE, Original files, {backup: true, encryptionAtRest: true, recoveryStrategy: MULTI_ZONE, managed: true, storageGb: 5000, capacityRps: 3000}]
+      queue: [RABBITMQ, Processing queue, *broker]
+      dlq: [DEAD_LETTER_QUEUE, Rejected documents, *broker]
+      ocr: [WORKER, OCR worker, {<<: *worker, replicas: 6, consumerRate: 5, capacityRps: 5, latencyMs: 1200}]
+      meta: [WORKER, Metadata worker, *worker]
+      db: [POSTGRESQL, Document DB, *db]
+      idx: [ELASTICSEARCH, Full-text index, *db]
+      search: [MICROSERVICE, Search API, *svc]
+      logs: [LOG_AGGREGATOR, Logs, *tool]
+      alert: [ALERT_MANAGER, Alerts, *tool]
+    connections:
+      - [web, gw, HTTP, *user]
+      - [gw, ingest, REST, {<<: *call, timeoutMs: 30000, callsPerRequest: 0.2}]
+      - [gw, search, REST, {<<: *call, callsPerRequest: 0.8}]
+      - [ingest, files, HTTP, *sql]
+      - [ingest, queue, MESSAGING, *msg]
+      - [queue, ocr, MESSAGING, *msg]
+      - [queue, meta, MESSAGING, *msg]
+      - [queue, dlq, MESSAGING, {<<: *msg, callsPerRequest: 0}]
+      - [ocr, files, HTTP, *sql]
+      - [ocr, idx, HTTP, *sql]
+      - [meta, db, JDBC, *sql]
+      - [search, idx, HTTP, *sql]
+      - [ingest, logs, TCP, *msg]
+      - [ocr, logs, TCP, *msg]
+      - [logs, alert, HTTP, *msg]
+
+  rag:
+    en:
+      name: RAG architecture with AI
+      description: Questions are answered by a local model grounded on passages retrieved from a private document base.
+      requirements: [Answers based on private content, Citations to the sources, No data leaving the environment]
+      advantages: [Knowledge updated without retraining, Verifiable answers, Data stays local]
+      disadvantages: [Quality depends on retrieval, Inference is slow and expensive in GPU, Answers still need validation]
+      tradeOffs: [Privacy in exchange for local hardware, Grounded answers in exchange for an ingestion pipeline]
+      recommended: [Internal knowledge bases, Support for technical teams]
+      notRecommended: [Deterministic calculations, Decisions without human review]
+    pt:
+      name: Arquitetura RAG com IA
+      description: Perguntas são respondidas por um modelo local apoiado em trechos recuperados de uma base privada de documentos.
+      requirements: [Respostas baseadas em conteúdo privado, Citações das fontes, Nenhum dado fora do ambiente]
+      advantages: [Conhecimento atualizado sem novo treinamento, Respostas verificáveis, Dados permanecem locais]
+      disadvantages: [A qualidade depende da recuperação, Inferência lenta e cara em GPU, As respostas ainda exigem validação]
+      tradeOffs: [Privacidade em troca de hardware local, Respostas fundamentadas em troca de um pipeline de ingestão]
+      recommended: [Bases internas de conhecimento, Apoio a equipes técnicas]
+      notRecommended: [Cálculos determinísticos, Decisões sem revisão humana]
+    components:
+      web: [WEB_APPLICATION, Assistant UI, {entryPoint: true}]
+      gw: [API_GATEWAY, API gateway, *edge]
+      rag: [RAG_PIPELINE, RAG orchestrator, {<<: *svc, capacityRps: 50, fallback: true}]
+      embed: [EMBEDDING_SERVICE, Embedding service, {<<: *svc, capacityRps: 100}]
+      vec: [VECTOR_DATABASE, Passage index, *db]
+      mgw: [MODEL_GATEWAY, Model gateway, {<<: *svc, rateLimiting: true, capacityRps: 100}]
+      llm: [OLLAMA, Local model, {replicas: 2, capacityRps: 2, latencyMs: 4000, timeoutMs: 60000, authentication: MTLS, healthCheck: true, metrics: true, logging: true, recoveryStrategy: RESTART, criticality: HIGH}]
+      docs: [OBJECT_STORAGE, Source documents, {backup: true, encryptionAtRest: true, recoveryStrategy: MULTI_ZONE, managed: true}]
+      loader: [BATCH_PROCESSOR, Ingestion job, {<<: *worker, replicas: 1}]
+      hist: [POSTGRESQL, Conversation DB, *db]
+      otel: [OPENTELEMETRY, Telemetry collector, *tool]
+    connections:
+      - [web, gw, HTTP, *user]
+      - [gw, rag, SSE, {<<: *call, timeoutMs: 90000}]
+      - [rag, embed, REST, *call]
+      - [rag, vec, GRPC, *call]
+      - [rag, mgw, SSE, {<<: *call, timeoutMs: 60000, fallback: true}]
+      - [mgw, llm, HTTP, {<<: *call, timeoutMs: 60000}]
+      - [rag, hist, JDBC, *sql]
+      - [loader, docs, HTTP, *sql]
+      - [loader, embed, REST, *call]
+      - [loader, vec, GRPC, *call]
+      - [rag, otel, GRPC, *msg]
+      - [mgw, otel, GRPC, *msg]

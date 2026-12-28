@@ -1,0 +1,5 @@
+adr: {status: Status, created: Criado em, updated: Atualizado em, components: Componentes, related: Decisões relacionadas, context: Contexto, problem: Problema, requirements: Requisitos, alternatives: Alternativas consideradas, decision: Decisão, justification: Justificativa, positive: Consequências positivas, negative: Consequências negativas, tradeOffs: Trade-offs}
+doc: {requirements: Requisitos, diagram: Diagrama, components: Componentes, connections: Conexões, name: Nome, type: Tipo, properties: Propriedades, source: Origem, target: Destino, protocol: Protocolo, score: Pontuação arquitetural, coverage: cobertura, risks: Riscos e recomendações, decisions: Decisões, scoreNotice: "Avaliação heurística do modelo. Não certifica qualidade, segurança ou disponibilidade real."}
+advisor:
+  language: Brazilian Portuguese
+  test: "Responda com uma frase curta confirmando que você está funcionando."

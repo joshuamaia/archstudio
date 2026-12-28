@@ -1,0 +1,5 @@
+adr: {status: Status, created: Created, updated: Updated, components: Components, related: Related decisions, context: Context, problem: Problem, requirements: Requirements, alternatives: Considered alternatives, decision: Decision, justification: Justification, positive: Positive consequences, negative: Negative consequences, tradeOffs: Trade-offs}
+doc: {requirements: Requirements, diagram: Diagram, components: Components, connections: Connections, name: Name, type: Type, properties: Properties, source: Source, target: Target, protocol: Protocol, score: Architecture score, coverage: coverage, risks: Risks and recommendations, decisions: Decisions, scoreNotice: "Heuristic evaluation of the model. It does not certify quality, security or real availability."}
+advisor:
+  language: English
+  test: "Answer with one short sentence confirming that you are working."

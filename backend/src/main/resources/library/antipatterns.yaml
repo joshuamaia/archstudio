@@ -1,0 +1,109 @@
+# Deliberately flawed architectures used to demonstrate the analysis rules and the simulator.
+templates:
+  distributed-monolith:
+    en:
+      name: "Flawed example: distributed monolith"
+      description: Services that call each other in a cycle, share one database and have no timeouts. Built to trigger analysis rules.
+      requirements: [Educational use only]
+      advantages: [Shows how hidden coupling looks in a graph]
+      disadvantages: [Circular dependencies, Shared database, Missing timeouts and circuit breakers]
+      tradeOffs: [None that justify production use]
+      recommended: [Training, Demonstrations of the analyzer]
+      notRecommended: [Any real system]
+    pt:
+      name: "Exemplo problemático: monólito distribuído"
+      description: Serviços que se chamam em ciclo, compartilham um banco e não têm timeout. Criado para acionar as regras de análise.
+      requirements: [Somente uso educacional]
+      advantages: [Mostra como o acoplamento oculto aparece em um grafo]
+      disadvantages: [Dependências circulares, Banco compartilhado, Ausência de timeouts e circuit breakers]
+      tradeOffs: [Nenhum que justifique uso em produção]
+      recommended: [Treinamentos, Demonstrações do analisador]
+      notRecommended: [Qualquer sistema real]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      orders: [MICROSERVICE, Orders, {replicas: 1, capacityRps: 100, latencyMs: 80, authentication: NONE, circuitBreaker: false, retry: false, criticality: HIGH}]
+      billing: [MICROSERVICE, Billing, {replicas: 1, capacityRps: 100, latencyMs: 90, authentication: NONE, circuitBreaker: false, criticality: HIGH}]
+      stock: [MICROSERVICE, Stock, {replicas: 1, capacityRps: 100, latencyMs: 70, circuitBreaker: false}]
+      pricing: [MICROSERVICE, Pricing, {replicas: 1, capacityRps: 100, latencyMs: 60}]
+      tax: [EXTERNAL_API, Tax authority, {external: true, latencyMs: 600, availability: 98}]
+      db: [MYSQL, Shared database, {replicas: 1, capacityRps: 400, latencyMs: 15, backup: false, encryptionAtRest: false, recoveryStrategy: NONE, criticality: CRITICAL}]
+      old: [MICROSERVICE, Forgotten service, {replicas: 1}]
+    connections:
+      - [web, orders, HTTP, {encrypted: false, timeoutMs: 0}]
+      - [orders, billing, REST, {encrypted: false, timeoutMs: 0}]
+      - [billing, stock, REST, {encrypted: false, timeoutMs: 0}]
+      - [stock, pricing, REST, {encrypted: false, timeoutMs: 0}]
+      - [pricing, orders, REST, {encrypted: false, timeoutMs: 0}]
+      - [billing, tax, SOAP, {encrypted: true, timeoutMs: 0}]
+      - [orders, db, JDBC, {encrypted: false, timeoutMs: 0}]
+      - [billing, db, JDBC, {encrypted: false, timeoutMs: 0}]
+      - [stock, db, JDBC, {encrypted: false, timeoutMs: 0}]
+      - [pricing, db, JDBC, {encrypted: false, timeoutMs: 0}]
+
+  fragile-chain:
+    en:
+      name: "Flawed example: fragile synchronous chain"
+      description: A long synchronous chain where every hop adds latency and any failure reaches the user. Ideal for cascade simulations.
+      requirements: [Educational use only]
+      advantages: [Makes failure propagation easy to see]
+      disadvantages: [Seven synchronous hops, No redundancy, Aggressive retries]
+      tradeOffs: [None that justify production use]
+      recommended: [Training, Demonstrations of the simulator]
+      notRecommended: [Any real system]
+    pt:
+      name: "Exemplo problemático: cadeia síncrona frágil"
+      description: Uma longa cadeia síncrona em que cada salto soma latência e qualquer falha chega ao usuário. Ideal para simular cascatas.
+      requirements: [Somente uso educacional]
+      advantages: [Torna visível a propagação de falhas]
+      disadvantages: [Sete saltos síncronos, Sem redundância, Retentativas agressivas]
+      tradeOffs: [Nenhum que justifique uso em produção]
+      recommended: [Treinamentos, Demonstrações do simulador]
+      notRecommended: [Qualquer sistema real]
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      gw: [API_GATEWAY, Gateway, {replicas: 1, capacityRps: 500, latencyMs: 10, authentication: NONE, rateLimiting: false, criticality: CRITICAL}]
+      a: [MICROSERVICE, Session, {replicas: 1, capacityRps: 200, latencyMs: 50}]
+      b: [MICROSERVICE, Profile, {replicas: 1, capacityRps: 180, latencyMs: 60}]
+      c: [MICROSERVICE, Preferences, {replicas: 1, capacityRps: 160, latencyMs: 60}]
+      d: [MICROSERVICE, Recommendations, {replicas: 1, capacityRps: 140, latencyMs: 90}]
+      e: [MICROSERVICE, Ranking, {replicas: 1, capacityRps: 120, latencyMs: 120}]
+      db: [POSTGRESQL, Ranking DB, {replicas: 1, capacityRps: 150, latencyMs: 20, recoveryStrategy: NONE, criticality: HIGH}]
+    connections:
+      - [web, gw, HTTP, {encrypted: true, timeoutMs: 0}]
+      - [gw, a, REST, {encrypted: false, timeoutMs: 0, retryAttempts: 5}]
+      - [a, b, REST, {encrypted: false, timeoutMs: 0, retryAttempts: 5}]
+      - [b, c, REST, {encrypted: false, timeoutMs: 0, retryAttempts: 5}]
+      - [c, d, REST, {encrypted: false, timeoutMs: 0, retryAttempts: 5}]
+      - [d, e, REST, {encrypted: false, timeoutMs: 0, retryAttempts: 5}]
+      - [e, db, JDBC, {encrypted: false, timeoutMs: 0}]
+
+  unprotected-queue:
+    en:
+      name: "Flawed example: queue without protection"
+      description: Producers publish faster than consumers can process, without a dead letter queue or idempotency.
+      requirements: [Educational use only]
+      advantages: [Demonstrates backlog growth and lost messages]
+      disadvantages: [Consumer slower than producer, No dead letter queue, No observability]
+      tradeOffs: [None that justify production use]
+      recommended: [Training, Demonstrations of capacity planning]
+      notRecommended: [Any real system]
+    pt:
+      name: "Exemplo problemático: fila sem proteção"
+      description: Produtores publicam mais rápido do que os consumidores processam, sem dead letter queue nem idempotência.
+      requirements: [Somente uso educacional]
+      advantages: [Demonstra crescimento de backlog e perda de mensagens]
+      disadvantages: [Consumidor mais lento que o produtor, Sem dead letter queue, Sem observabilidade]
+      tradeOffs: [Nenhum que justifique uso em produção]
+      recommended: [Treinamentos, Demonstrações de planejamento de capacidade]
+      notRecommended: [Qualquer sistema real]
+    components:
+      mobile: [MOBILE_APPLICATION, Mobile client, {entryPoint: true}]
+      api: [MICROSERVICE, Events API, {replicas: 2, capacityRps: 500, latencyMs: 20, authentication: NONE}]
+      queue: [RABBITMQ, Events queue, {replicas: 1, capacityRps: 2000, latencyMs: 3, maxQueueDepth: 5000}]
+      worker: [WORKER, Events worker, {replicas: 1, consumerRate: 40, capacityRps: 40, latencyMs: 25, idempotent: false}]
+      db: [MONGODB, Events DB, {replicas: 1, capacityRps: 800, latencyMs: 10, backup: false}]
+    connections:
+      - [mobile, api, HTTP, {encrypted: false, timeoutMs: 0}]
+      - [api, queue, MESSAGING, {encrypted: false, timeoutMs: 0}]
+      - [queue, worker, MESSAGING, {encrypted: false, timeoutMs: 0}]
+      - [worker, db, TCP, {encrypted: false, timeoutMs: 0}]

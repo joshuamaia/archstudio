@@ -1,0 +1,10 @@
+# Adds an NVIDIA GPU to the container of docker-compose.ai.yml. Use the three files together.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

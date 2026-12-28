@@ -1,0 +1,25 @@
+# Optional: Ollama in a container, for whoever does not want to install it natively.
+#   docker compose -f docker-compose.yml -f docker-compose.ai.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.ai.yml exec ollama ollama pull qwen3:8b
+# Models are never downloaded automatically. Without a GPU, prefer OLLAMA_MODEL=qwen3:4b.
+services:
+  backend:
+    environment:
+      ARCHSTUDIO_AI_ENABLED: "true"
+      OLLAMA_URL: http://ollama:11434
+
+  ollama:
+    image: ollama/ollama:0.40.26
+    environment:
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 1
+    volumes:
+      - ollama-models:/root/.ollama
+    # Not published: only the backend talks to it.
+    networks: [web]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${OLLAMA_MEMORY_LIMIT:-12g}
+    restart: unless-stopped
+
+volumes:
+  ollama-models:

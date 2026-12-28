@@ -1,0 +1,94 @@
+name: archstudio
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      additional_contexts:
+        certs: ./infrastructure/docker/certs
+        nginx-config: ./infrastructure/nginx
+    image: archstudio-frontend
+    ports:
+      # Only this computer can open the application. There is no login: read docs/security.md before changing the address.
+      - "127.0.0.1:${ARCHSTUDIO_PORT:-8090}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 1
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      additional_contexts:
+        certs: ./infrastructure/docker/certs
+    image: archstudio-backend
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_ADDRESS: 0.0.0.0
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-archstudio}
+      DB_USER: ${DB_USER:-archstudio}
+      DB_PASSWORD: ${DB_PASSWORD:-archstudio}
+      ARCHSTUDIO_DEMO_DATA: ${ARCHSTUDIO_DEMO_DATA:-true}
+      ARCHSTUDIO_ALLOWED_ORIGINS: http://localhost:${ARCHSTUDIO_PORT:-8090},http://127.0.0.1:${ARCHSTUDIO_PORT:-8090}
+      ARCHSTUDIO_AI_ENABLED: ${ARCHSTUDIO_AI_ENABLED:-false}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-8192}
+      OLLAMA_TEMPERATURE: ${OLLAMA_TEMPERATURE:-0.2}
+      OLLAMA_NUM_PREDICT: ${OLLAMA_NUM_PREDICT:-2048}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-180}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
+      OLLAMA_MAX_CONCURRENT_REQUESTS: ${OLLAMA_MAX_CONCURRENT_REQUESTS:-1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [web, data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1280m
+    cpus: 4
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-archstudio}
+      POSTGRES_USER: ${DB_USER:-archstudio}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-archstudio}
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=30"]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    networks: [data]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 2
+    restart: unless-stopped
+
+networks:
+  web:
+  # Without a route to the outside: only the backend reaches the database.
+  data:
+    internal: true
+
+volumes:
+  postgres-data:

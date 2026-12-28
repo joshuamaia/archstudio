@@ -1,0 +1,129 @@
+<div class="toolbar" role="toolbar" [attr.aria-label]="'designer.toolbar' | t">
+  <div class="set">
+    <button type="button" class="btn quiet icon" [disabled]="!store.canUndo()" [title]="'shortcut.undoOne' | t" [attr.aria-label]="'shortcut.undoOne' | t" (click)="store.undo()"><i class="pi pi-undo" aria-hidden="true"></i></button>
+    <button type="button" class="btn quiet icon" [disabled]="!store.canRedo()" [title]="'shortcut.redoOne' | t" [attr.aria-label]="'shortcut.redoOne' | t" (click)="store.redo()"><i class="pi pi-refresh" aria-hidden="true"></i></button>
+  </div>
+  <div class="set">
+    <button type="button" class="btn quiet" [disabled]="layingOut() || !store.model().components.length" (click)="autoLayout()"><i class="pi pi-share-alt" aria-hidden="true"></i>{{ 'designer.layout' | t }}</button>
+    <button type="button" class="btn quiet" aria-haspopup="menu" [disabled]="store.selectedComponents().length < 2" (click)="alignMenu.toggle($event)"><i class="pi pi-align-left" aria-hidden="true"></i>{{ 'designer.align' | t }}</button>
+    <button type="button" class="btn quiet" [disabled]="!store.selectedComponents().length && !store.selectedGroups().length" (click)="toggleGroup()"><i class="pi pi-clone" aria-hidden="true"></i>{{ (store.selectedGroups().length ? 'designer.ungroup' : 'designer.group') | t }}</button>
+  </div>
+  <div class="set">
+    <button type="button" class="btn quiet" [attr.aria-pressed]="highlightMode() === 'dependencies'" [disabled]="!store.selectedComponents().length" (click)="toggleHighlight('dependencies')"><i class="pi pi-directions" aria-hidden="true"></i>{{ 'designer.dependencies' | t }}</button>
+    <button type="button" class="btn quiet" [attr.aria-pressed]="highlightMode() === 'critical'" (click)="toggleHighlight('critical')"><i class="pi pi-bolt" aria-hidden="true"></i>{{ 'designer.critical' | t }}</button>
+  </div>
+  <div class="set">
+    <button type="button" class="btn quiet icon" [attr.aria-pressed]="snap()" [title]="'designer.snap' | t" [attr.aria-label]="'designer.snap' | t" (click)="snap.set(!snap())"><i class="pi pi-th-large" aria-hidden="true"></i></button>
+    <button type="button" class="btn quiet icon" [title]="'designer.zoomOut' | t" [attr.aria-label]="'designer.zoomOut' | t" (click)="zoom()?.zoomOut()"><i class="pi pi-search-minus" aria-hidden="true"></i></button>
+    <button type="button" class="btn quiet icon" [title]="'designer.zoomIn' | t" [attr.aria-label]="'designer.zoomIn' | t" (click)="zoom()?.zoomIn()"><i class="pi pi-search-plus" aria-hidden="true"></i></button>
+    <button type="button" class="btn quiet icon" [title]="'designer.fit' | t" [attr.aria-label]="'designer.fit' | t" (click)="fit()"><i class="pi pi-expand" aria-hidden="true"></i></button>
+    <button type="button" class="btn quiet icon" [title]="'designer.fullscreen' | t" [attr.aria-label]="'designer.fullscreen' | t" (click)="fullscreen()"><i class="pi pi-window-maximize" aria-hidden="true"></i></button>
+    <button type="button" class="btn quiet" [attr.aria-pressed]="listView()" (click)="listView.set(!listView())"><i class="pi pi-list" aria-hidden="true"></i>{{ 'designer.list' | t }}</button>
+  </div>
+  <p class="save" role="status" [class]="store.saveState()">
+    <i class="pi" [class]="saveIcon[store.saveState()]" aria-hidden="true"></i>{{ saveLabel() | t }}
+  </p>
+</div>
+
+@if (store.saveState() === 'conflict') {
+  <div class="notice warn" role="alert">
+    <span>{{ 'designer.conflict' | t }}</span>
+    <button type="button" class="btn" (click)="reload()">{{ 'designer.reload' | t }}</button>
+  </div>
+} @else if (store.saveState() === 'error') {
+  <div class="notice bad" role="alert">
+    <span>{{ notifier.describe(store.problem()) }}</span>
+    <button type="button" class="btn" (click)="store.save()">{{ 'action.retry' | t }}</button>
+  </div>
+}
+<app-status [state]="architecture" />
+<app-status [state]="catalog" />
+
+@if (catalog.data(); as c) {
+  @if (architecture.data()) {
+    <div class="board" [style.grid-template-columns]="columns()">
+      <app-component-palette [types]="c.components" [attr.aria-label]="'nav.catalog' | t" role="region" (picked)="addAtCentre($event)" />
+      <app-resizer [(width)]="leftWidth" [label]="'designer.resizeLeft' | t" />
+      @if (listView()) {
+        <app-list-view />
+      } @else {
+        <div class="canvas" #canvasHost (contextmenu)="openMenu($event)" (dblclick)="$event.preventDefault()">
+          <f-flow
+            fDraggable
+            [vCellSize]="snap() ? 20 : 1"
+            [hCellSize]="snap() ? 20 : 1"
+            [fCellSizeWhileDragging]="snap()"
+            (fNodesRendered)="rendered()"
+            (fCreateNode)="dropped($event)"
+            (fCreateConnection)="connected($event)"
+            (fMoveNodes)="moved($event)"
+            (fSelectionChange)="selectionChanged($event)"
+          >
+            <f-background><f-rect-pattern [hSize]="20" [vSize]="20" /></f-background>
+            <f-selection-area />
+            <f-canvas fZoom [fZoomMinimum]="0.15" [fZoomMaximum]="2.5" [fZoomStep]="0.1">
+              <f-connection-for-create fBehavior="fixed" fType="bezier" />
+              @for (g of store.model().groups; track g.id) {
+                <div fGroup fDragHandle [fGroupId]="g.id" [fGroupPosition]="position(g)" [fGroupSize]="size(g)" class="group">
+                  <span>{{ g.name }}</span>
+                </div>
+              }
+              @for (e of edges(); track e.id) {
+                <f-connection
+                  [fConnectionId]="e.id"
+                  [fSourceId]="'out-' + e.sourceId"
+                  [fTargetId]="'in-' + e.targetId"
+                  fBehavior="fixed"
+                  fType="bezier"
+                  [fReassignDisabled]="true"
+                  [class.is-async]="e.async"
+                  [class.is-faded]="faded(e.id)"
+                  [class.is-lit]="lit(e.id)"
+                >
+                  <f-connection-marker-arrow />
+                  <span fConnectionContent class="edge-label">{{ e.text }}</span>
+                </f-connection>
+              }
+              @for (n of nodes(); track n.id) {
+                <div
+                  fNode
+                  fDragHandle
+                  tabindex="0"
+                  role="button"
+                  class="node"
+                  [fNodeId]="n.id"
+                  [fNodeParentId]="n.groupId"
+                  [fNodePosition]="n.position"
+                  [attr.data-id]="n.id"
+                  [attr.aria-pressed]="store.selection().has(n.id)"
+                  [attr.aria-label]="n.name + ' ' + n.detail"
+                  [class.is-faded]="faded(n.id)"
+                  [class.is-lit]="lit(n.id)"
+                  [style.--tone]="n.tone"
+                  (keydown.enter)="selectFromKeyboard(n.id, $event)"
+                  (keydown.space)="selectFromKeyboard(n.id, $event)"
+                >
+                  <i class="pi" [class]="n.icon" aria-hidden="true"></i>
+                  <span class="texts"><strong>{{ n.name }}</strong>&ngsp;<small>{{ n.detail }}</small></span>
+                  <span fConnector fConnectorType="target" [fConnectorId]="'in-' + n.id" fConnectorConnectableSide="left" class="port in"></span>
+                  <span fConnector fConnectorType="source" [fConnectorId]="'out-' + n.id" fConnectorConnectableSide="right" class="port out"></span>
+                </div>
+              }
+            </f-canvas>
+            <f-minimap [fMinSize]="900" />
+          </f-flow>
+          @if (!store.model().components.length) {
+            <div class="hint">
+              <h2>{{ 'designer.empty' | t }}</h2>
+              <p>{{ 'designer.emptyText' | t }}</p>
+            </div>
+          }
+        </div>
+      }
+      <app-resizer [(width)]="rightWidth" [reverse]="true" [label]="'designer.resizeRight' | t" />
+      <app-property-panel [catalog]="c" role="region" [attr.aria-label]="'designer.properties' | t" />
+    </div>
+  }
+}
+<p-menu #alignMenu [model]="alignItems()" [popup]="true" appendTo="body" />
+<p-contextmenu #contextMenu [model]="contextItems()" appendTo="body" />

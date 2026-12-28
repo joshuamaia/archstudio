@@ -1,0 +1,94 @@
+<div class="page">
+  <div class="page-head"><div><h1>{{ 'simulation.title' | t }}</h1><p>{{ 'simulation.subtitle' | t }}</p></div></div>
+  <app-status [state]="architecture" />
+  @if (architecture.data(); as a) {
+    @if (!a.components.length) {
+      <app-empty icon="sitemap" [heading]="'project.noComponents' | t" [text]="'project.noComponentsText' | t"><a class="btn primary" routerLink="../designer">{{ 'tab.designer' | t }}</a></app-empty>
+    } @else {
+      <div class="split">
+        <aside class="stack">
+          <section class="panel form">
+            <label class="field"><span>{{ 'simulation.scenario' | t }}</span>
+              <select class="input" (change)="chooseScenario($any($event.target).value)"><option value="">{{ 'simulation.newScenario' | t }}</option>@for (s of scenarios.data(); track s.id) {<option [value]="s.id" [selected]="s.id === scenario()?.id">{{ s.name }}</option>}</select></label>
+            <label class="field"><span>{{ 'field.name' | t }}</span><input class="input" maxlength="120" [value]="name()" (input)="name.set($any($event.target).value)" /></label>
+            <div class="fields two">
+              <label class="field"><span>{{ 'simulation.duration' | t }} <small>(s)</small></span><input class="input" type="number" min="5" max="1800" required [value]="config().durationSeconds" (input)="setNumber('durationSeconds', $any($event.target))" /></label>
+              <label class="field"><span>{{ 'simulation.traffic' | t }} <small>(req/s)</small></span><input class="input" type="number" min="0" max="10000000" step="any" required [value]="config().baseRps" (input)="setNumber('baseRps', $any($event.target))" /></label>
+              <label class="field"><span>{{ 'simulation.seed' | t }}</span><input class="input" type="number" step="1" required [value]="config().seed" (input)="setNumber('seed', $any($event.target))" /></label>
+              <label class="field"><span>{{ 'simulation.jitter' | t }} <small>(%)</small></span><input class="input" type="number" min="0" max="50" step="any" required [value]="config().jitterPercent" (input)="setNumber('jitterPercent', $any($event.target))" /></label>
+            </div>
+            <label class="field"><span>{{ 'simulation.defaultCapacity' | t }} <small>(req/s)</small></span><input class="input" type="number" min="0.001" max="100000000" step="any" [value]="config().defaultCapacityRps ?? ''" (input)="setNumber('defaultCapacityRps', $any($event.target))" /><small>{{ 'simulation.defaultCapacityHint' | t }}</small></label>
+            <div>
+              <label class="check"><input type="checkbox" [checked]="config().retriesEnabled" (change)="set({ retriesEnabled: $any($event.target).checked })" />{{ 'simulation.retries' | t }}</label>
+              <label class="check"><input type="checkbox" [checked]="config().circuitBreakersEnabled" (change)="set({ circuitBreakersEnabled: $any($event.target).checked })" />{{ 'simulation.breakers' | t }}</label>
+              <label class="check"><input type="checkbox" [checked]="config().fallbacksEnabled" (change)="set({ fallbacksEnabled: $any($event.target).checked })" />{{ 'simulation.fallbacks' | t }}</label>
+            </div>
+          </section>
+          <section class="panel form">
+            <header><h2>{{ 'simulation.events' | t }}</h2><button type="button" class="btn" [disabled]="config().faults.length >= 50" (click)="addFault()"><i class="pi pi-plus" aria-hidden="true"></i>{{ 'simulation.addEvent' | t }}</button></header>
+            @for (f of config().faults; track $index) {
+              <fieldset>
+                <legend class="sr-only">{{ 'simulation.event' | t: { n: $index + 1 } }}</legend>
+                <div class="row nowrap"><select class="input" [attr.aria-label]="'simulation.eventType' | t" (change)="changeFault($index, { type: $any($event.target).value })">@for (type of faultTypes; track type) {<option [value]="type" [selected]="type === f.type">{{ type | label }}</option>}</select>
+                  <button type="button" class="btn quiet icon" [attr.aria-label]="('action.delete' | t) + ' ' + ('simulation.event' | t: { n: $index + 1 })" (click)="removeFault($index)"><i class="pi pi-trash" aria-hidden="true"></i></button></div>
+                @if (needsComponent(f.type)) {
+                  <select class="input" [attr.aria-label]="'field.component' | t" (change)="changeFault($index, { componentId: $any($event.target).value })">@for (c of a.components; track c.id) {<option [value]="c.id" [selected]="c.id === f.componentId">{{ c.name }}</option>}</select>
+                }
+                <div class="fields three">
+                  <label class="field"><span>{{ 'simulation.at' | t }}</span><input class="input" type="number" min="0" [max]="config().durationSeconds" step="1" [value]="f.atSecond" (input)="faultNumber($index, 'atSecond', $any($event.target))" /></label>
+                  <label class="field"><span>{{ 'simulation.for' | t }}</span><input class="input" type="number" min="0" max="1800" step="1" [value]="f.durationSeconds" (input)="faultNumber($index, 'durationSeconds', $any($event.target))" /></label>
+                  @if (magnitude(f.type); as m) {<label class="field"><span>{{ m.label | t }}</span><input class="input" type="number" min="0" [max]="m.max" step="any" [value]="f.magnitude" (input)="faultNumber($index, 'magnitude', $any($event.target))" /></label>}
+                </div>
+              </fieldset>
+            } @empty {<p class="muted">{{ 'simulation.noEvents' | t }}</p>}
+            <p class="muted small">{{ 'simulation.durationHint' | t }}</p>
+            <button type="button" class="btn primary" [disabled]="running()" (click)="start()"><i class="pi pi-play" aria-hidden="true"></i>{{ 'simulation.start' | t }}</button>
+            <div class="row"><button type="button" class="btn" [disabled]="!name().trim()" (click)="saveScenario()">{{ 'simulation.saveScenario' | t }}</button>@if (scenario()) {<button type="button" class="btn quiet" (click)="deleteScenario()">{{ 'action.delete' | t }}</button>}</div>
+          </section>
+          <section class="panel">
+            <h2>{{ 'simulation.history' | t }}</h2>
+            <ul class="plain history">@for (s of history.data(); track s.id) {<li><button type="button" [attr.aria-current]="s.id === execution()?.id" (click)="open(s.id)">{{ s.name }}<small>{{ s.status | label }}{{ s.summary ? ' · ' + i18n.number(s.summary.availability, 1) + '%' : '' }}</small></button><button type="button" class="btn quiet icon" [attr.aria-label]="('action.delete' | t) + ' ' + s.name" (click)="remove(s)"><i class="pi pi-trash" aria-hidden="true"></i></button></li>} @empty {<li class="muted">{{ 'dashboard.noSimulations' | t }}</li>}</ul>
+          </section>
+        </aside>
+        <div class="stack">
+          <section class="panel stage">
+            <div class="controls">
+              @if (player.playing()) {<button type="button" class="btn primary" (click)="player.pause()"><i class="pi pi-pause" aria-hidden="true"></i>{{ 'simulation.pause' | t }}</button>}
+              @else {<button type="button" class="btn primary" [disabled]="!player.frames().length" (click)="player.play()"><i class="pi pi-play" aria-hidden="true"></i>{{ 'simulation.continue' | t }}</button>}
+              <button type="button" class="btn" [disabled]="!player.frames().length" (click)="player.restart()"><i class="pi pi-replay" aria-hidden="true"></i>{{ 'simulation.restart' | t }}</button>
+              <button type="button" class="btn" [disabled]="!running() && !player.playing()" (click)="cancel()"><i class="pi pi-stop" aria-hidden="true"></i>{{ 'action.cancel' | t }}</button>
+              <label class="row">{{ 'simulation.speed' | t }}<select class="input speed" (change)="player.speed.set(+$any($event.target).value)">@for (s of speeds; track s) {<option [value]="s" [selected]="s === player.speed()">{{ s }}×</option>}</select></label>
+              <output class="clock">{{ i18n.number(player.second()) }} / {{ player.duration() || config().durationSeconds }} s</output>
+            </div>
+            <input class="timeline" type="range" min="0" [max]="player.duration() || 1" step="1" [disabled]="!player.frames().length" [attr.aria-label]="'simulation.timeline' | t" [value]="player.second()" (input)="player.pause(); player.second.set(+$any($event.target).value)" />
+            <div class="blueprint drawing"><app-diagram [model]="a" [marks]="marks()" [edgeMarks]="edgeMarks()" [label]="'simulation.diagram' | t" /></div>
+            <p class="legend"><app-badge value="HEALTHY" /><app-badge value="DEGRADED" /><app-badge value="OVERLOADED" /><app-badge value="UNAVAILABLE" /><app-badge value="RECOVERING" /></p>
+          </section>
+          @if (execution()?.summary; as s) {
+            <dl class="figures">
+              <div><dt>{{ 'simulation.availability' | t }}</dt><dd>{{ i18n.number(s.availability, 2) }}%@if (compared()?.summary; as c) {<small>{{ i18n.number(c.availability, 2) }}% {{ 'simulation.inOther' | t }}</small>}</dd></div>
+              <div><dt>{{ 'simulation.peakLatency' | t }}</dt><dd>{{ i18n.number(s.peakLatencyMs) }} ms@if (compared()?.summary; as c) {<small>{{ i18n.number(c.peakLatencyMs) }} ms {{ 'simulation.inOther' | t }}</small>}</dd></div>
+              <div><dt>{{ 'simulation.failed' | t }}</dt><dd>{{ i18n.number(s.failedRequests) }}@if (compared()?.summary; as c) {<small>{{ i18n.number(c.failedRequests) }} {{ 'simulation.inOther' | t }}</small>}</dd></div>
+              <div><dt>{{ 'simulation.affected' | t }}</dt><dd>{{ s.affectedComponents }}@if (compared()?.summary; as c) {<small>{{ c.affectedComponents }} {{ 'simulation.inOther' | t }}</small>}</dd></div>
+              <div><dt>{{ 'simulation.recovery' | t }}</dt><dd>{{ s.recoverySeconds === null ? '—' : s.recoverySeconds + ' s' }}@if (compared()?.summary; as c) {<small>{{ c.recoverySeconds ?? '—' }} s {{ 'simulation.inOther' | t }}</small>}</dd></div>
+            </dl>
+            <label class="row compare">{{ 'simulation.compareWith' | t }}<select class="input" (change)="compare($any($event.target).value)"><option value="">—</option>@for (h of history.data(); track h.id) {@if (h.id !== execution()?.id && h.status === 'COMPLETED') {<option [value]="h.id">{{ h.name }}</option>}}</select></label>
+          }
+          @if (player.frames().length) {
+            <div class="grid-2">
+              <section class="panel"><app-chart [heading]="'simulation.errorRate' | t" [option]="errors()" [table]="errorsTable()" [height]="200" /></section>
+              <section class="panel"><app-chart [heading]="'simulation.latency' | t" [option]="latency()" [table]="latencyTable()" [height]="200" /></section>
+              @if (execution()?.summary?.maxBacklog) {<section class="panel"><app-chart [heading]="'simulation.backlog' | t" [option]="backlog()" [table]="backlogTable()" [height]="200" /></section>}
+              <section class="panel"><h3>{{ 'simulation.timelineEvents' | t }}</h3><ol class="events" tabindex="0" [attr.aria-label]="'simulation.timelineEvents' | t">@for (e of player.visibleEvents(); track e.sequence) {<li><span class="num">{{ i18n.number(e.second) }} s</span><span>{{ describe(e) }}</span></li>} @empty {<li class="muted">{{ 'simulation.quiet' | t }}</li>}</ol></section>
+            </div>
+            <details class="panel"><summary>{{ 'simulation.states' | t }}</summary>
+              <div class="table-wrap" tabindex="0"><table class="data"><thead><tr><th scope="col">{{ 'field.component' | t }}</th><th scope="col">{{ 'simulation.state' | t }}</th><th scope="col" class="num">req/s</th><th scope="col" class="num">{{ 'capacity.utilizationShort' | t }}</th><th scope="col" class="num">{{ 'simulation.errorRate' | t }}</th><th scope="col" class="num">{{ 'capacity.instances' | t }}</th></tr></thead>
+                <tbody>@for (n of states(); track n.id) {<tr><td>{{ n.name }}</td><td><app-badge [value]="n.state" /></td><td class="num">{{ i18n.number(n.rps, 1) }}</td><td class="num">{{ i18n.percent(n.utilization) }}</td><td class="num">{{ i18n.percent(n.errorRate, 1) }}</td><td class="num">{{ n.replicas }}</td></tr>}</tbody></table></div>
+            </details>
+          }
+          <p class="notice"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ 'simulation.notice' | t }}</p>
+        </div>
+      </div>
+    }
+  }
+</div>

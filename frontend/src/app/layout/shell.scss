@@ -1,0 +1,134 @@
+:host {
+  display: grid;
+  grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
+  height: 100dvh;
+}
+.skip {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 100;
+  padding: 0.5rem 1rem;
+  background: var(--primary);
+  color: var(--primary-ink);
+  &:focus {
+    top: 0.5rem;
+  }
+}
+aside {
+  width: 13.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.9rem 0.6rem;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  overflow: hidden auto;
+
+  &.collapsed {
+    width: 3.75rem;
+    span {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    nav a,
+    button {
+      justify-content: center;
+      padding-inline: 0;
+    }
+  }
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.3rem;
+  color: var(--ink);
+  font-weight: 800;
+  font-stretch: 118%;
+  font-size: 1.05rem;
+  text-decoration: none;
+}
+nav {
+  display: grid;
+  gap: 2px;
+}
+nav a,
+.tools button {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 2.35rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-2);
+  font: 550 0.9rem var(--font-sans);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  &.active {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+}
+.tools {
+  margin-top: auto;
+}
+main {
+  position: relative;
+  overflow: auto;
+  outline: none;
+  min-width: 0;
+}
+@media (max-width: 48rem) {
+  :host {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  aside,
+  aside.collapsed {
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    padding: 0.4rem 0.6rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    span {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    nav,
+    .tools {
+      display: flex;
+      margin: 0;
+    }
+    nav {
+      margin-left: auto;
+    }
+    nav a,
+    button {
+      width: 2.6rem;
+      padding: 0;
+      justify-content: center;
+    }
+    .tools button:last-child {
+      display: none;
+    }
+  }
+}
+.overlays {
+  position: absolute;
+}

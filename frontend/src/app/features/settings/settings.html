@@ -1,0 +1,68 @@
+<div class="page">
+  <div class="page-head"><div><h1>{{ 'nav.settings' | t }}</h1><p>{{ 'settings.subtitle' | t }}</p></div></div>
+  <div class="tabs" role="group" [attr.aria-label]="'nav.settings' | t">@for (x of tabs; track x) {<button type="button" class="btn" [attr.aria-pressed]="x === tab()" (click)="tab.set(x)">{{ i18n.dynamic('settings.' + x, x) }}</button>}</div>
+  @switch (tab()) {
+    @case ('ai') {
+      <div class="narrow">
+        <app-status [state]="ai" />
+        @if (ai.data(); as s) {
+          <dl class="figures">
+            <div><dt>{{ 'settings.integration' | t }}</dt><dd class="s">{{ s.availability | label }}</dd></div>
+            <div><dt>{{ 'settings.lastResponse' | t }}</dt><dd>{{ s.lastResponseMs === null ? '—' : i18n.number(s.lastResponseMs / 1000, 1) + ' s' }}</dd></div>
+            <div><dt>{{ 'settings.tokens' | t }}</dt><dd>{{ i18n.number(s.lastCompletionTokens) }}<small>{{ 'settings.promptTokens' | t: { n: i18n.number(s.lastPromptTokens) } }}</small></dd></div>
+            <div><dt>{{ 'settings.inferences' | t }}</dt><dd>{{ s.inferences }}<small>{{ 'settings.failures' | t: { n: s.failures } }}</small></dd></div>
+          </dl>
+          @if (s.availability !== 'READY') {<p class="notice warn"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.dynamic('advisor.' + s.availability, '') }}</p>}
+          @if (s.availability !== 'DISABLED_BY_ADMIN' && options(); as o) {
+            <form class="panel stack" (submit)="$event.preventDefault(); saveAi()">
+              <label class="check"><input type="checkbox" [checked]="o.enabled" (change)="patch({ enabled: $any($event.target).checked })" />{{ 'settings.enabled' | t }}</label>
+              <label class="field"><span>{{ 'settings.model' | t }}</span><select class="input" (change)="patch({ model: $any($event.target).value })">@if (!models.data()?.length) {<option [value]="o.model">{{ o.model }}</option>} @for (m of models.data(); track m.name) {<option [value]="m.name" [selected]="m.name === o.model">{{ m.name }} — {{ m.parameterSize }} {{ m.quantization }}, {{ i18n.number(m.sizeBytes / 1e9, 1) }} GB</option>}</select><small>{{ 'settings.modelHint' | t }}</small></label>
+              <div class="fields">
+                <label class="field"><span>{{ 'settings.context' | t }}</span><input class="input" type="number" min="2048" max="32768" step="1" required [value]="o.contextTokens" (input)="number('contextTokens', $any($event.target))" /></label>
+                <label class="field"><span>{{ 'settings.temperature' | t }}</span><input class="input" type="number" min="0" max="1.5" step="any" required [value]="o.temperature" (input)="number('temperature', $any($event.target))" /></label>
+                <label class="field"><span>{{ 'settings.output' | t }}</span><input class="input" type="number" min="64" max="8192" step="1" required [value]="o.maxOutputTokens" (input)="number('maxOutputTokens', $any($event.target))" /></label>
+                <label class="field"><span>{{ 'settings.timeout' | t }}</span><input class="input" type="number" min="5" max="900" step="1" required [value]="o.timeoutSeconds" (input)="number('timeoutSeconds', $any($event.target))" /></label>
+              </div>
+              <div class="row"><button class="btn primary">{{ 'action.save' | t }}</button><button type="button" class="btn" [disabled]="ai.loading()" (click)="connect()">{{ 'settings.testConnection' | t }}</button><button type="button" class="btn" [disabled]="testing() || s.availability !== 'READY'" (click)="test()">{{ (testing() ? 'settings.testing' : 'settings.testGeneration') | t }}</button></div>
+              @if (testAnswer()) {<p class="notice good" role="status">{{ testAnswer() }}</p>}
+              <p class="muted">{{ 'settings.urlHint' | t }}</p>
+            </form>
+          } @else {<p class="muted actions">{{ 'settings.adminHint' | t }}</p>}
+        }
+      </div>
+    }
+    @case ('rules') {
+      <section class="panel">
+        <h2>{{ 'settings.rules' | t }}</h2><p class="muted">{{ 'settings.rulesText' | t: { n: rules.data()?.length ?? 0 } }}</p>
+        <input class="input" type="search" [attr.aria-label]="'settings.searchRules' | t" [placeholder]="'settings.searchRules' | t" [value]="query()" (input)="query.set($any($event.target).value)" />
+        <app-status [state]="rules" />
+        @for (r of visibleRules(); track r.id) {
+          <details><summary><code>{{ r.id }}</code><strong>{{ r.text.name }}</strong><span class="tag">{{ r.category | label }}</span><span class="tag" [class.primary]="r.enabled">{{ (r.enabled ? 'settings.on' : 'settings.off') | t }}</span></summary>
+            <div class="rule">
+              <dl><dt>{{ 'field.description' | t }}</dt><dd>{{ r.text.description }}</dd><dt>{{ 'settings.criteria' | t }}</dt><dd>{{ r.text.criteria }}</dd><dt>{{ 'finding.impact' | t }}</dt><dd>{{ r.text.impact }}</dd><dt>{{ 'finding.recommendation' | t }}</dt><dd>{{ r.text.recommendation }}</dd><dt>{{ 'finding.reference' | t }}</dt><dd>{{ r.text.reference }}</dd></dl>
+              <label class="check"><input type="checkbox" [checked]="r.enabled" (change)="saveRule(r, { enabled: $any($event.target).checked })" />{{ 'settings.ruleEnabled' | t }}</label>
+              <div class="fields">
+                <label class="field"><span>{{ 'field.severity' | t }}</span><select class="input" (change)="saveRule(r, { severityOverride: $any($event.target).value || null })"><option value="">{{ 'settings.default' | t }} ({{ r.severity | label }})</option>@for (s of severities; track s) {<option [value]="s" [selected]="s === r.severityOverride">{{ s | label }}</option>}</select></label>
+                @for (p of parameters(r); track p.key) {<label class="field"><span>{{ i18n.dynamic('param.' + p.key, p.key) }}</span><input class="input" type="number" min="0" step="any" [value]="p.value" (change)="setParameter(r, p.key, $any($event.target))" /></label>}
+              </div>
+            </div></details>
+        }
+      </section>
+    }
+    @case ('weights') {
+      <section class="panel narrow"><h2>{{ 'settings.weights' | t }}</h2><p class="muted">{{ 'settings.weightsText' | t }}</p>
+        <app-status [state]="weights" />
+        @if (weights.data(); as w) {
+          @for (d of dimensions; track d) {<div class="weight"><label [attr.for]="'w-' + d">{{ d | label }}</label><input [id]="'w-' + d" type="range" min="0" max="3" step="0.25" [value]="w[d]" (input)="setWeight(d, $any($event.target).value)" /><output class="num">{{ i18n.number(w[d], 2) }}</output></div>}
+          <div class="row actions"><button type="button" class="btn primary" (click)="saveWeights()">{{ 'action.save' | t }}</button><button type="button" class="btn" (click)="resetWeights()">{{ 'settings.equal' | t }}</button></div>
+        }
+      </section>
+    }
+    @case ('appearance') {
+      <section class="panel narrow stack">
+        <label class="field"><span>{{ 'nav.language' | t }}</span><select class="input" (change)="language($any($event.target).value)"><option value="pt-BR" [selected]="i18n.language() === 'pt-BR'">Português (Brasil)</option><option value="en-US" [selected]="i18n.language() === 'en-US'">English (US)</option></select></label>
+        <label class="check"><input type="checkbox" [checked]="theme.theme() === 'dark'" (change)="theme.toggle()" />{{ 'nav.dark' | t }}</label>
+      </section>
+    }
+  }
+</div>

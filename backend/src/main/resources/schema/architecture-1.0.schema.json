@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:archstudio:schema:architecture:1.0",
+  "title": "ArchStudio architecture document",
+  "type": "object",
+  "required": ["schemaVersion", "metadata", "components", "connections"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "metadata": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "tags": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 30 } },
+        "requirements": { "type": "string", "maxLength": 8000 },
+        "exportedAt": { "type": "string", "maxLength": 40 },
+        "generator": { "type": "string", "maxLength": 60 }
+      }
+    },
+    "components": { "type": "array", "maxItems": 2000, "items": { "$ref": "#/$defs/component" } },
+    "connections": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/connection" } },
+    "groups": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/group" } }
+  },
+  "$defs": {
+    "uuid": { "type": "string", "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$" },
+    "properties": {
+      "type": "object",
+      "maxProperties": 60,
+      "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,59}$" },
+      "additionalProperties": { "type": ["string", "number", "boolean"] }
+    },
+    "component": {
+      "type": "object",
+      "required": ["id", "type", "name", "x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "type": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,59}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "groupId": { "oneOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "properties": { "$ref": "#/$defs/properties" }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "required": ["id", "sourceId", "targetId", "protocol"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "sourceId": { "$ref": "#/$defs/uuid" },
+        "targetId": { "$ref": "#/$defs/uuid" },
+        "protocol": { "enum": ["HTTP", "REST", "SOAP", "GRPC", "WEBSOCKET", "SSE", "JDBC", "TCP", "EVENT", "MESSAGING", "REPLICATION"] },
+        "async": { "type": "boolean" },
+        "label": { "type": "string", "maxLength": 120 },
+        "properties": { "$ref": "#/$defs/properties" }
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": ["id", "name", "x", "y", "width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "name": { "type": "string", "maxLength": 120 },
+        "color": { "type": ["string", "null"], "maxLength": 30 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "height": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    }
+  }
+}

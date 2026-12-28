@@ -1,0 +1,14 @@
+.env
+node_modules/
+dist/
+.angular/
+target/
+coverage/
+test-results/
+playwright-report/
+*.log
+.idea/
+.vscode/
+.DS_Store
+infrastructure/docker/certs/*
+!infrastructure/docker/certs/README.md
