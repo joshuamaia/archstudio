@@ -2,8 +2,10 @@ package br.com.archstudio.decision.infrastructure.adapter.out.persistence;
 
 import br.com.archstudio.decision.application.port.in.ManageDecisions.Revision;
 import br.com.archstudio.decision.application.port.out.DecisionRepository;
+import br.com.archstudio.decision.domain.model.DecisionGovernance;
 import br.com.archstudio.decision.domain.model.DecisionRecord;
 import br.com.archstudio.decision.domain.model.DecisionStatus;
+import br.com.archstudio.decision.domain.model.ReviewState;
 import br.com.archstudio.shared.domain.exception.DomainException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -51,6 +53,10 @@ class DecisionPersistenceAdapter implements DecisionRepository {
         @Version
         @Column(name = "lock_version")
         public Long revision;
+        @JdbcTypeCode(SqlTypes.JSON)
+        public DecisionGovernance governance;
+        @Enumerated(EnumType.STRING)
+        public ReviewState reviewState;
     }
 
     @Entity(name = "ArchitectureDecisionRevision")
@@ -66,6 +72,9 @@ class DecisionPersistenceAdapter implements DecisionRepository {
         @JdbcTypeCode(SqlTypes.JSON)
         public DecisionRecord.Content content;
         public Instant createdAt;
+        @JdbcTypeCode(SqlTypes.JSON)
+        public DecisionGovernance governance;
+        public String changeReason;
     }
 
     @Mapper
@@ -75,7 +84,12 @@ class DecisionPersistenceAdapter implements DecisionRepository {
         Revision toDomain(RevisionEntity entity);
 
         @Mapping(target = "revision", ignore = true)
+        @Mapping(target = "reviewState", ignore = true)
         void update(DecisionRecord decision, @MappingTarget DecisionEntity entity);
+
+        default DecisionGovernance same(DecisionGovernance value) {
+            return value;
+        }
 
         default DecisionRecord.Content same(DecisionRecord.Content value) {
             return value;
@@ -103,23 +117,32 @@ class DecisionPersistenceAdapter implements DecisionRepository {
     public DecisionRecord insert(DecisionRecord decision) {
         DecisionEntity entity = new DecisionEntity();
         mapper.update(decision, entity);
+        entity.reviewState = decision.reviewState();
         em.persist(entity);
         em.flush();
-        return withRevision(entity);
+        return withRevision(entity, "");
     }
 
     @Override
-    public DecisionRecord update(DecisionRecord decision) {
+    public DecisionRecord update(DecisionRecord decision, String reason) {
         DecisionEntity entity = em.find(DecisionEntity.class, decision.id());
         if (entity.revision != decision.revision()) {
             throw DomainException.conflict("stale-revision", "The decision was changed by another operation");
         }
         mapper.update(decision, entity);
         em.flush();
-        return withRevision(entity);
+        return withRevision(entity, reason);
     }
 
-    private DecisionRecord withRevision(DecisionEntity e) {
+    @Override
+    public void changeReviewState(UUID id, ReviewState state) {
+        em.flush();
+        em.createQuery("update ArchitectureDecisionRecord set reviewState = :state where id = :id")
+                .setParameter("state", state).setParameter("id", id).executeUpdate();
+        em.clear();
+    }
+
+    private DecisionRecord withRevision(DecisionEntity e, String reason) {
         RevisionEntity revision = new RevisionEntity();
         revision.id = UUID.randomUUID();
         revision.decisionId = e.id;
@@ -128,6 +151,8 @@ class DecisionPersistenceAdapter implements DecisionRepository {
         revision.status = e.status;
         revision.content = e.content;
         revision.createdAt = e.updatedAt;
+        revision.governance = e.governance;
+        revision.changeReason = reason;
         em.persist(revision);
         em.flush();
         return mapper.toDomain(e);

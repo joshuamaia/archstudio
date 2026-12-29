@@ -3,6 +3,7 @@ package br.com.archstudio.advisor.infrastructure.adapter.in.web;
 import br.com.archstudio.advisor.application.port.in.AdviseArchitecture;
 import br.com.archstudio.advisor.application.port.in.AdviseArchitecture.AnswerListener;
 import br.com.archstudio.advisor.application.port.in.AdviseArchitecture.Conversation;
+import br.com.archstudio.advisor.application.port.in.AdviseArchitecture.Focus;
 import br.com.archstudio.advisor.application.port.in.AdviseArchitecture.Message;
 import br.com.archstudio.advisor.application.port.in.AdviseArchitecture.Status;
 import br.com.archstudio.advisor.application.port.in.AdviseArchitecture.TestResult;
@@ -36,7 +37,7 @@ import java.util.UUID;
 @Tag(name = "AI advisor")
 class AdvisorController {
 
-    record AskRequest(UUID conversationId, @NotBlank @Size(max = 2000) String question) {
+    record AskRequest(UUID conversationId, @NotBlank @Size(max = 2000) String question, Focus focus) {
     }
 
     record DraftRequest(@NotBlank @Size(max = 500) String topic) {
@@ -63,13 +64,20 @@ class AdvisorController {
     @PostMapping(value = "/projects/{projectId}/advisor", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter ask(@PathVariable UUID projectId, @Valid @RequestBody AskRequest request) {
         return tasks.start(timeout(), channel -> channel.send("completed",
-                advisor.ask(projectId, request.conversationId(), request.question().strip(), listener(channel))));
+                advisor.ask(projectId, request.conversationId(), request.question().strip(),
+                        request.focus() == null ? Focus.NONE : request.focus(), listener(channel))));
     }
 
     @PostMapping(value = "/projects/{projectId}/advisor/decision-draft", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter draft(@PathVariable UUID projectId, @Valid @RequestBody DraftRequest request) {
         return tasks.start(timeout(), channel -> channel.send("completed",
                 advisor.suggestDecision(projectId, request.topic().strip(), listener(channel))));
+    }
+
+    @PostMapping(value = "/projects/{projectId}/advisor/trigger-draft/{decisionId}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    SseEmitter triggers(@PathVariable UUID projectId, @PathVariable UUID decisionId) {
+        return tasks.start(timeout(), channel -> channel.send("completed",
+                advisor.suggestTriggers(projectId, decisionId, listener(channel))));
     }
 
     private static Duration timeout() {

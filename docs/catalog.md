@@ -32,3 +32,16 @@
 | Flawed example: distributed monolith | Flawed on purpose | 8 | 10 | Services that call each other in a cycle, share one database and have no timeouts. Built to trigger analysis rules. |
 | Flawed example: fragile synchronous chain | Flawed on purpose | 8 | 7 | A long synchronous chain where every hop adds latency and any failure reaches the user. Ideal for cascade simulations. |
 | Flawed example: queue without protection | Flawed on purpose | 5 | 4 | Producers publish faster than consumers can process, without a dead letter queue or idempotency. |
+
+## 6 demonstrations
+
+Complete projects with decisions, versions and simulations, all fictitious. Create them in **Templates**.
+
+| Demonstration | Description | Try this |
+| --- | --- | --- |
+| Demo 1 · Modular monolith | One deployable unit with module boundaries, a single instance on purpose and criteria that say when to rethink it. | Open the designer, set the replicas of the application to 2 and save: the decision about the single instance asks for a review. |
+| Demo 2 · Microservices without resilience | Synchronous chain, one instance of everything and a shared database: a small failure reaches the customer. | In the Resilience studio, apply the recommendations of the simulation virtually and compare. |
+| Demo 3 · Resilient microservices | The same store with timeouts, circuit breakers, fallbacks, messaging, replicas in three zones and failover. | Repeat the failure of a zone and look at the mechanisms that acted. Then compare with every mechanism switched off. |
+| Demo 4 · Event-driven architecture | Orders publishes events. Consumers stop, fail and recover without the customer noticing. | Remove the dead letter queue in the designer, run the scenario again and compare the backlog. |
+| Demo 5 · Architecture drift | The architecture moved on and nobody updated the decisions. Each divergence carries its evidence. | Open Decision intelligence and answer the alerts: confirm, update, replace or accept the risk. |
+| Demo 6 · Simulation as evidence | The decision promises that payments survive without notifications. The simulation shows something else. | Add a fallback between Payment and Notifications, run the scenario again and see the alert being cleared by the new evidence. |

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { I18n, LabelPipe, TranslatePipe } from '../../core/i18n/i18n';
 import { Notifier } from '../../core/notifier';
-import type { ComponentState, Severity } from '../../core/api/models';
+import type { ComponentState, ImpactLevel, ReviewState, Severity } from '../../core/api/models';
 import type { Loadable } from '../loadable';
 
 /** Loading and failure of a {@link Loadable}. Renders nothing once there is data and no error. */
@@ -112,7 +112,39 @@ export const STATE_STYLE: Record<ComponentState, { icon: string; tone: string; g
   RECOVERING: { icon: 'pi-refresh', tone: 'primary', glyph: '↻' },
 };
 
-/** Severity or component state: always icon and text, never color alone. */
+/** `tone` belongs to the diagram and `tag` to labels, where the text needs more contrast. */
+export const LEVEL_STYLE: Record<
+  ImpactLevel,
+  { icon: string; tone: string; tag: string; glyph: string }
+> = {
+  OPERATIONAL: { icon: 'pi-check-circle', tone: 'ok', tag: 'good', glyph: '✓' },
+  UNDETERMINED: { icon: 'pi-question-circle', tone: 'unknown', tag: '', glyph: '?' },
+  DEGRADED: { icon: 'pi-exclamation-circle', tone: 'degraded', tag: 'warn', glyph: '!' },
+  HIGH_RISK: { icon: 'pi-exclamation-triangle', tone: 'risk', tag: 'risk', glyph: '▲' },
+  UNAVAILABLE: { icon: 'pi-times-circle', tone: 'down', tag: 'bad', glyph: '✕' },
+};
+
+@Component({
+  selector: 'app-level',
+  imports: [LabelPipe],
+  template: `<span class="tag" [class]="style().tag"
+    ><i class="pi" [class]="style().icon" aria-hidden="true"></i>{{ value() | label }}</span
+  >`,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class LevelBadge {
+  readonly value = input.required<ImpactLevel>();
+  protected readonly style = computed(() => LEVEL_STYLE[this.value()]);
+}
+
+const REVIEW: Record<ReviewState, { icon: string; tone: string }> = {
+  UP_TO_DATE: { icon: 'pi-check-circle', tone: 'good' },
+  REVIEW_REQUIRED: { icon: 'pi-exclamation-circle', tone: 'warn' },
+  UNDER_REVIEW: { icon: 'pi-eye', tone: 'primary' },
+  POTENTIAL_CONFLICT: { icon: 'pi-exclamation-triangle', tone: 'bad' },
+};
+
+/** Severity, component state or review condition: always icon and text, never color alone. */
 @Component({
   selector: 'app-badge',
   imports: [LabelPipe],
@@ -122,8 +154,10 @@ export const STATE_STYLE: Record<ComponentState, { icon: string; tone: string; g
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Badge {
-  readonly value = input.required<Severity | ComponentState>();
-  protected readonly style = computed(() => ({ ...SEVERITY, ...STATE_STYLE })[this.value()]);
+  readonly value = input.required<Severity | ComponentState | ReviewState>();
+  protected readonly style = computed(
+    () => ({ ...SEVERITY, ...STATE_STYLE, ...REVIEW })[this.value()],
+  );
 }
 
 /** Score drawn as a protractor. */

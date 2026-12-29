@@ -31,6 +31,13 @@
   --chart-3: #0f8a6a;
   --chart-4: #8a4fd0;
   --chart-5: #b07800;
+  --risk: #9a3b06;
+  --risk-soft: #fde6d6;
+  --level-ok: #1f9d74;
+  --level-degraded: #e6b80a;
+  --level-risk: #e3650f;
+  --level-down: #b81f3a;
+  --level-unknown: #8593a5;
   --grid-line: rgb(36 87 214 / 9%);
   --cat-application: #2457d6;
   --cat-infrastructure: #5b6b7f;
@@ -69,6 +76,13 @@
   --chart-3: #22a07c;
   --chart-4: #a56be8;
   --chart-5: #b98a1c;
+  --risk: #ffab78;
+  --risk-soft: #44230f;
+  --level-ok: #35b98d;
+  --level-degraded: #f5cd4e;
+  --level-risk: #f07a2c;
+  --level-down: #d63a58;
+  --level-unknown: #8d9db2;
   --grid-line: rgb(122 162 255 / 8%);
   --cat-application: #7aa2ff;
   --cat-infrastructure: #9fb0c4;
@@ -293,7 +307,7 @@ app-status:empty {
   text-decoration: none;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled, .primary) {
     background: var(--surface-2);
   }
   &:disabled {
@@ -422,6 +436,10 @@ input[type='range'] {
     background: var(--bad-soft);
     color: var(--bad);
   }
+  &.risk {
+    background: var(--risk-soft);
+    color: var(--risk);
+  }
   &.primary {
     background: var(--primary-soft);
     color: var(--primary);
@@ -452,7 +470,7 @@ table.data {
   .num {
     text-align: right;
   }
-  tbody tr:last-child td {
+  tbody tr:last-child > * {
     border-bottom: 0;
   }
 }
@@ -484,6 +502,55 @@ table.data {
 ul.plain {
   list-style: none;
   padding: 0;
+}
+
+/* Sections of a page that has more than one tool */
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.drawing.tall {
+  height: 28rem;
+  border: 1px solid var(--line);
+}
+.pick {
+  width: 100%;
+  display: grid;
+  gap: 0.2rem;
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  &:hover {
+    background: var(--surface-2);
+  }
+  &[aria-current='true'],
+  &[aria-pressed='true'] {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+  }
+}
+.scroll {
+  max-height: 26rem;
+  overflow: auto;
+}
+.bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  margin-top: 0.35rem;
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--primary);
+  }
 }
 
 /* Paper of the drawing board */

@@ -26,7 +26,9 @@ public final class ContextBuilder {
     private static final Set<String> RELEVANT = Set.of("replicas", "capacityRps", "throughputRps", "latencyMs",
             "timeoutMs", "retry", "retryAttempts", "circuitBreaker", "fallback", "authentication", "encrypted",
             "criticality", "recoveryStrategy", "backup", "cache", "cacheHitRatio", "autoscaling", "consumerRate",
-            "idempotent", "technology", "callsPerRequest", "encryptionAtRest", "rateLimiting", "availability");
+            "idempotent", "technology", "callsPerRequest", "encryptionAtRest", "rateLimiting", "availability",
+            "maxReplicas", "loadBalancing", "healthCheck", "backpressure", "bulkhead", "backoffMs", "backoffJitter",
+            "deadLetterQueue", "zone", "region", "provider", "environment", "boundedContext", "businessFlow");
 
     private ContextBuilder() {
     }
@@ -87,7 +89,9 @@ public final class ContextBuilder {
         if (truncated) {
             text.append("\nNOTE: the context was reduced; some details are not listed.\n");
         }
-        return new AdvisorContext(text.toString(), references, truncated);
+        Map<String, UUID> ids = new LinkedHashMap<>();
+        codes.forEach((id, code) -> ids.put(code, id));
+        return new AdvisorContext(text.toString(), references, ids, truncated);
     }
 
     private static String properties(Map<String, Object> properties) {

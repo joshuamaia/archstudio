@@ -71,6 +71,62 @@ import { EmptyView, Gauge, StatusView } from '../../shared/ui/ui';
             </section>
           </div>
         </div>
+        <section class="panel governance">
+          <h2>{{ 'dashboard.governance' | t }}</h2>
+          @if (d.governance.projects) {
+            <dl class="figures">
+              <div>
+                <dt>{{ 'indicator.resilience' | t }}</dt>
+                <dd>
+                  {{ i18n.number(d.governance.resilience)
+                  }}<small>{{ 'indicator.higher' | t }}</small>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'indicator.governance' | t }}</dt>
+                <dd>
+                  {{ i18n.number(d.governance.governance)
+                  }}<small>{{ 'indicator.higher' | t }}</small>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'indicator.drift' | t }}</dt>
+                <dd>
+                  {{ i18n.number(d.governance.drift) }}<small>{{ 'indicator.lower' | t }}</small>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'governance.alerts' | t }}</dt>
+                <dd>{{ i18n.number(d.governance.openAlerts) }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'governance.pending' | t }}</dt>
+                <dd>{{ i18n.number(d.governance.pendingReviews) }}</dd>
+              </div>
+            </dl>
+            <h3>{{ 'dashboard.attention' | t }}</h3>
+            <ul class="plain list">
+              @for (p of d.governance.attention; track p.projectId) {
+                <li>
+                  <a
+                    [routerLink]="['/projects', p.projectId, 'governance']"
+                    [queryParams]="{ view: 'alerts' }"
+                    >{{ p.name }}</a
+                  >
+                  <span class="muted">{{
+                    'dashboard.attentionCard'
+                      | t: { alerts: p.openAlerts, reviews: p.pendingReviews }
+                  }}</span>
+                  <strong class="num">{{ i18n.number(p.governance) }}</strong>
+                </li>
+              } @empty {
+                <li class="muted">{{ 'dashboard.attentionNone' | t }}</li>
+              }
+            </ul>
+          } @else {
+            <p class="muted">{{ 'dashboard.governanceNone' | t }}</p>
+          }
+        </section>
         <div class="grid-2">
           <section class="panel">
             <header>
@@ -165,6 +221,10 @@ import { EmptyView, Gauge, StatusView } from '../../shared/ui/ui';
       p {
         font-size: 0.8125rem;
       }
+    }
+    .governance {
+      display: grid;
+      gap: 1rem;
     }
     .critical {
       color: var(--bad);

@@ -32,6 +32,10 @@ public interface ManageProjects {
     /** Reserves and returns the next version number, serialising concurrent publications. */
     int advanceVersion(UUID id);
 
+    /** Published when the description or the requirements of a project are edited (Observer). */
+    record ProjectEdited(UUID projectId) {
+    }
+
     record CreateProject(String name, String description, String category, List<String> tags, String requirements,
                          String templateId) {
     }

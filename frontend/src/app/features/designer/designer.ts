@@ -32,7 +32,7 @@ import type {
   ComponentType,
 } from '../../core/api/models';
 import { Problem } from '../../core/http/problem';
-import { I18n, LabelPipe, TranslatePipe } from '../../core/i18n/i18n';
+import { I18n, TranslatePipe } from '../../core/i18n/i18n';
 import type { TextKey } from '../../core/i18n/en-US';
 import { Notifier } from '../../core/notifier';
 import { NODE_HEIGHT, NODE_WIDTH } from '../../shared/diagram/geometry';
@@ -58,7 +58,6 @@ const STEP: Record<string, [number, number]> = {
   imports: [
     FFlowModule,
     TranslatePipe,
-    LabelPipe,
     Menu,
     ContextMenu,
     StatusView,

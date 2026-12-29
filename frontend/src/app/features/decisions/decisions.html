@@ -11,7 +11,7 @@
         </div>
         <ul class="plain list">
           @for (d of state.data(); track d.id) {
-            <li><button type="button" [attr.aria-current]="d.id === current()?.id" (click)="open(d)"><strong>ADR-{{ d.number }} · {{ d.title }}</strong><span class="row"><span class="tag" [class.good]="d.status === 'ACCEPTED'" [class.primary]="d.status === 'PROPOSED'">{{ d.status | label }}</span>@if (d.aiSuggested) {<span class="tag"><i class="pi pi-sparkles" aria-hidden="true"></i>{{ 'decisions.ai' | t }}</span>}</span></button></li>
+            <li><button type="button" [attr.aria-current]="d.id === current()?.id" (click)="open(d)"><strong>{{ code(d.number) }} · {{ d.title }}</strong><span class="row"><span class="tag" [class.good]="d.status === 'ACCEPTED'" [class.primary]="d.status === 'PROPOSED'">{{ d.status | label }}</span>@if (d.aiSuggested) {<span class="tag"><i class="pi pi-sparkles" aria-hidden="true"></i>{{ 'decisions.ai' | t }}</span>}@if (d.reviewState !== 'UP_TO_DATE') {<app-badge [value]="d.reviewState" />}</span></button></li>
           } @empty {<li class="muted">{{ 'decisions.noneFound' | t }}</li>}
         </ul>
       </section>
@@ -33,7 +33,10 @@
         <div class="fields">
           <label class="field"><span>{{ 'field.status' | t }}</span><select class="input" formControlName="status">@for (s of nextStatuses(); track s) {<option [value]="s">{{ s | label }}</option>}</select></label>
           <label class="field"><span>{{ 'versions.version' | t }}</span><select class="input" formControlName="versionId"><option value="">—</option>@for (v of versions.data(); track v.id) {<option [value]="v.id">v{{ v.number }} · {{ v.name }}</option>}</select></label>
+          <label class="field"><span>{{ 'decisions.decidedOn' | t }}</span><input class="input" type="date" formControlName="decidedOn" /></label>
+          <label class="field"><span>{{ 'decisions.reviewedOn' | t }}</span><input class="input" type="date" formControlName="lastReviewedOn" /></label>
         </div>
+        <label class="field"><span>{{ 'governance.owners' | t }}</span><textarea class="input" formControlName="owners" rows="2"></textarea><small>{{ 'decisions.onePerLine' | t }}</small></label>
         <label class="field"><span>{{ 'decisions.context' | t }}</span><textarea class="input" formControlName="context" rows="3" maxlength="20000"></textarea></label>
         <label class="field"><span>{{ 'decisions.problem' | t }}</span><textarea class="input" formControlName="problem" rows="2" maxlength="20000"></textarea></label>
         <label class="field"><span>{{ 'field.requirements' | t }}</span><textarea class="input" formControlName="requirements" rows="2" maxlength="20000"></textarea></label>
@@ -47,18 +50,60 @@
           <label class="field"><span>{{ 'decisions.negative' | t }}</span><textarea class="input" formControlName="negative" rows="3"></textarea><small>{{ 'decisions.onePerLine' | t }}</small></label>
         </div>
         <label class="field"><span>{{ 'templates.tradeOffs' | t }}</span><textarea class="input" formControlName="tradeOffs" rows="2" maxlength="20000"></textarea></label>
+        <div class="fields">
+          <label class="field"><span>{{ 'decisions.assumptions' | t }}</span><textarea class="input" formControlName="assumptions" rows="3"></textarea><small>{{ 'decisions.onePerLine' | t }}</small></label>
+          <label class="field"><span>{{ 'decisions.constraints' | t }}</span><textarea class="input" formControlName="constraints" rows="3"></textarea><small>{{ 'decisions.onePerLine' | t }}</small></label>
+          <label class="field"><span>{{ 'decisions.evidenceField' | t }}</span><textarea class="input" formControlName="evidence" rows="3"></textarea><small>{{ 'decisions.onePerLine' | t }}</small></label>
+          <label class="field"><span>{{ 'decisions.validation' | t }}</span><textarea class="input" formControlName="validationCriteria" rows="3"></textarea><small>{{ 'decisions.onePerLine' | t }}</small></label>
+        </div>
         @if (architecture.data()?.components?.length) {<fieldset><legend>{{ 'decisions.components' | t }}</legend><div class="choices" tabindex="0" role="group" [attr.aria-label]="'decisions.components' | t">@for (c of architecture.data()!.components; track c.id) {<label class="check"><input type="checkbox" [checked]="form.controls.componentIds.value.includes(c.id)" (change)="toggle('componentIds', c.id)" />{{ c.name }}</label>}</div></fieldset>}
-        @if ((state.data()?.length ?? 0) > 0) {<fieldset><legend>{{ 'decisions.related' | t }}</legend><div class="choices">@for (d of state.data(); track d.id) {@if (d.id !== current()?.id) {<label class="check"><input type="checkbox" [checked]="form.controls.relatedIds.value.includes(d.id)" (change)="toggle('relatedIds', d.id)" />ADR-{{ d.number }}</label>}}</div></fieldset>}
+        @if ((state.data()?.length ?? 0) > (current() ? 1 : 0)) {<fieldset><legend>{{ 'decisions.related' | t }}</legend><div class="choices">@for (d of state.data(); track d.id) {@if (d.id !== current()?.id) {<label class="check"><input type="checkbox" [checked]="form.controls.relatedIds.value.includes(d.id)" (change)="toggle('relatedIds', d.id)" />{{ code(d.number) }}</label>}}</div></fieldset>}
+        <app-link-editor [(links)]="links" [architecture]="architecture.data()" [versions]="versions.data()" />
+        <app-trigger-editor [(triggers)]="triggers" [model]="architecture.data()" [catalog]="catalog.data()" />
+        @if (current(); as d) {
+          @if (ai.data()?.availability === 'READY') {
+            <div class="row">@if (drafting()) {<button type="button" class="btn danger" (click)="stop()">{{ 'action.cancel' | t }}</button><span class="muted" role="status">{{ 'decisions.drafting' | t: { n: received() } }}</span>} @else {<button type="button" class="btn" (click)="suggestTriggers(d)"><i class="pi pi-sparkles" aria-hidden="true"></i>{{ 'decisions.suggestTriggers' | t }}</button>}</div>
+          }
+          @if (suggestions(); as s) {
+            <div class="notice warn"><div><p>{{ 'decisions.suggestedTriggers' | t: { model: s.model } }}</p>@if (s.discarded) {<p>{{ 'decisions.discarded' | t: { n: s.discarded } }}</p>}
+              <ul class="plain">@for (t of s.triggers; track $index) {<li class="row"><button type="button" class="btn" (click)="accept(t)">{{ 'decisions.add' | t }}<span class="sr-only">: {{ describe(t) }}</span></button><span>{{ describe(t) }} @if (t.note) {<small>— {{ t.note }}</small>}</span></li>}</ul></div></div>
+          }
+          <label class="field"><span>{{ 'decisions.changeReason' | t }}</span><input class="input" formControlName="changeReason" maxlength="2000" /></label>
+        }
         <div class="row end"><button type="button" class="btn quiet" (click)="editing.set(false); draft.set(null)">{{ 'action.cancel' | t }}</button><button class="btn primary">{{ 'action.save' | t }}</button></div>
       </form>
     } @else if (current(); as d) {
       <div class="stack">
         <section class="panel">
-          <header><span class="tag">{{ d.status | label }}</span><div class="row"><button type="button" class="btn" (click)="edit(d)"><i class="pi pi-pencil" aria-hidden="true"></i>{{ 'action.edit' | t }}</button><button type="button" class="btn" [disabled]="!markdown.data()" (click)="export(d)"><i class="pi pi-download" aria-hidden="true"></i>Markdown</button>@if (d.status === 'PROPOSED' || d.status === 'REJECTED') {<button type="button" class="btn danger" (click)="remove(d)">{{ 'action.delete' | t }}</button>}</div></header>
+          <header><div class="row"><span class="tag" [class.good]="d.status === 'ACCEPTED'">{{ d.status | label }}</span><app-badge [value]="d.reviewState" /></div><div class="row"><a class="btn" routerLink="../governance" [queryParams]="{ view: 'trace', decision: d.id }"><i class="pi pi-link" aria-hidden="true"></i>{{ 'decisions.showInDiagram' | t }}</a><button type="button" class="btn" (click)="edit(d)"><i class="pi pi-pencil" aria-hidden="true"></i>{{ 'action.edit' | t }}</button><button type="button" class="btn" [disabled]="!markdown.data()" (click)="export(d)"><i class="pi pi-download" aria-hidden="true"></i>Markdown</button>@if (d.status === 'ACCEPTED' || d.status === 'DEPRECATED') {<button type="button" class="btn" [attr.aria-expanded]="replacing()" (click)="replacing.set(!replacing())">{{ 'decisions.supersede' | t }}</button>}@if (disposable(d)) {<button type="button" class="btn danger" (click)="remove(d)">{{ 'action.delete' | t }}</button>}</div></header>
+          @if (replacing()) {
+            <div class="replace">
+              <p class="muted">{{ 'decisions.supersedeText' | t }}</p>
+              <div class="fields">
+                <label class="field"><span>{{ 'decisions.replacement' | t }}</span><select class="input" (change)="replacement.set($any($event.target).value)"><option value="">—</option>@for (x of replacements(d); track x.id) {<option [value]="x.id" [selected]="x.id === replacement()">{{ title(x.id) }}</option>}</select></label>
+                <label class="field"><span>{{ 'decisions.changeReason' | t }}</span><input class="input" maxlength="2000" [value]="reason()" (input)="reason.set($any($event.target).value)" /></label>
+              </div>
+              <button type="button" class="btn primary" [disabled]="!replacement()" (click)="supersede(d)">{{ 'action.save' | t }}</button>
+            </div>
+          }
+          @if (d.governance.supersededById; as id) {<p class="notice">{{ 'decisions.replacement' | t }}: {{ title(id) }}</p>}
           <app-status [state]="markdown" />
           @if (markdown.data(); as text) {<div class="markdown" [innerHTML]="html(text)"></div>}
         </section>
-        @if ((history.data()?.length ?? 0) > 1) {<section class="panel"><h2>{{ 'decisions.history' | t }}</h2><ul>@for (r of history.data(); track r.revision) {<li>{{ i18n.date(r.createdAt) }} — {{ r.status | label }} — {{ r.title }}</li>}</ul></section>}
+        @if (alerts.data()?.length) {
+          <section class="panel"><header><h2>{{ 'decisions.alerts' | t }}</h2><a class="btn" routerLink="../governance" [queryParams]="{ view: 'alerts', decision: d.id }">{{ 'governance.view.alerts' | t }}</a></header>
+            @for (a of alerts.data(); track a.id) {<div class="alert"><p class="row"><strong>{{ a.triggerType | label }}</strong><app-badge [value]="a.severity" /><span class="tag" [class.bad]="a.classification === 'INCOMPATIBLE'">{{ a.classification | label }}</span></p><app-evidence [projectId]="projectId()" [evidence]="a.evidence" /></div>}
+          </section>
+        }
+        @if (d.governance.triggers.length) {
+          <section class="panel"><h2>{{ 'decisions.triggers' | t }}</h2><ul class="plain">@for (t of d.governance.triggers; track t.id) {<li class="alert"><span class="row"><app-badge [value]="t.severity" />{{ describe(t) }}@if (t.strict) {<span class="tag">{{ 'decisions.strict' | t }}</span>}</span></li>}</ul></section>
+        }
+        @if (evidence.data()?.length) {
+          <section class="panel"><h2>{{ 'decisions.evidence' | t }}</h2>
+            @for (e of evidence.data(); track e.id) {<div class="alert"><p class="row"><span class="tag" [class.good]="e.outcome === 'CONFIRMED'" [class.bad]="e.outcome === 'VIOLATED'">{{ e.outcome | label }}</span><span class="muted">{{ i18n.date(e.createdAt) }}</span></p><app-evidence [projectId]="projectId()" [evidence]="e.evidence" /></div>}
+          </section>
+        }
+        @if ((history.data()?.length ?? 0) > 1) {<section class="panel"><h2>{{ 'decisions.history' | t }}</h2><ul>@for (r of history.data(); track r.revision) {<li>{{ i18n.date(r.createdAt) }} — {{ r.status | label }} — {{ r.title }}@if (r.changeReason) {<span class="muted"> — {{ r.changeReason }}</span>}</li>}</ul></section>}
       </div>
     } @else if (state.data()) {
       <app-empty icon="book" [heading]="'decisions.none' | t" [text]="'decisions.noneText' | t"><button type="button" class="btn primary" (click)="edit(null)">{{ 'decisions.new' | t }}</button></app-empty>

@@ -7,6 +7,12 @@ properties:
     entryPoint: [BOOLEAN]
     external: [BOOLEAN]
     managed: [BOOLEAN]
+    provider: [TEXT]
+    environment: [TEXT]
+    zone: [TEXT]
+    region: [TEXT]
+    boundedContext: [TEXT]
+    businessFlow: [TEXT]
   capacity:
     replicas: [INTEGER, "", 1, 1000]
     cpuCores: [NUMBER, vCPU, 0, 1024]
@@ -16,6 +22,7 @@ properties:
     latencyMs: [NUMBER, ms, 0, 3600000]
     autoscaling: [BOOLEAN]
     maxReplicas: [INTEGER, "", 1, 1000]
+    loadBalancing: [BOOLEAN]
   resilience:
     availability: [NUMBER, "%", 0, 100]
     timeoutMs: [NUMBER, ms, 0, 3600000]
@@ -24,12 +31,14 @@ properties:
     fallback: [BOOLEAN]
     recoveryStrategy: [SELECT, NONE, RESTART, FAILOVER, MULTI_ZONE, BACKUP_RESTORE]
     healthCheck: [BOOLEAN]
+    backpressure: [BOOLEAN]
     backup: [BOOLEAN]
   security:
     authentication: [SELECT, NONE, BASIC, API_KEY, OAUTH2, OIDC, MTLS]
     encryptionInTransit: [BOOLEAN]
     encryptionAtRest: [BOOLEAN]
     rateLimiting: [BOOLEAN]
+    rateLimitRps: [NUMBER, req/s, 0, 100000000]
   data:
     storageType: [SELECT, SSD, HDD, OBJECT, IN_MEMORY]
     storageGb: [NUMBER, GB, 0, 100000000]
@@ -55,14 +64,14 @@ properties:
     variableCost: [NUMBER, /month, 0, 1000000000]
 
 keys:
-  COMMON: [technology, version, criticality, entryPoint, external, managed, replicas, cpuCores, memoryMb, capacityRps, throughputRps, latencyMs, autoscaling, maxReplicas, availability, recoveryStrategy, healthCheck, authentication, encryptionInTransit, logging, metrics, tracing, costPerHour, hoursPerMonth, transferGb, costPerGbTransfer, managedServiceCost, fixedCost, variableCost]
-  APPLICATION: [timeoutMs, retry, circuitBreaker, fallback, cache, rateLimiting, consumerRate, idempotent]
-  INFRASTRUCTURE: [timeoutMs, retry, circuitBreaker, rateLimiting, cache]
-  DATA: [backup, encryptionAtRest, storageType, storageGb, costPerGbMonth, cacheHitRatio]
-  MESSAGING: [encryptionAtRest, storageGb, costPerGbMonth, consumerRate, maxQueueDepth, idempotent, messagesMillions, costPerMillionMessages]
-  SECURITY: [timeoutMs, backup, encryptionAtRest]
+  COMMON: [technology, version, criticality, entryPoint, external, managed, provider, environment, zone, region, boundedContext, businessFlow, replicas, cpuCores, memoryMb, capacityRps, throughputRps, latencyMs, autoscaling, maxReplicas, loadBalancing, availability, recoveryStrategy, healthCheck, authentication, encryptionInTransit, logging, metrics, tracing, costPerHour, hoursPerMonth, transferGb, costPerGbTransfer, managedServiceCost, fixedCost, variableCost]
+  APPLICATION: [timeoutMs, retry, circuitBreaker, fallback, cache, cacheHitRatio, rateLimiting, rateLimitRps, backpressure, consumerRate, idempotent]
+  INFRASTRUCTURE: [timeoutMs, retry, circuitBreaker, rateLimiting, rateLimitRps, cache, cacheHitRatio]
+  DATA: [idempotent, backup, encryptionAtRest, storageType, storageGb, costPerGbMonth, cacheHitRatio]
+  MESSAGING: [encryptionAtRest, storageGb, costPerGbMonth, consumerRate, maxQueueDepth, backpressure, idempotent, messagesMillions, costPerMillionMessages]
+  SECURITY: [timeoutMs, rateLimiting, rateLimitRps, backup, encryptionAtRest]
   OBSERVABILITY: [storageGb, costPerGbMonth]
-  AI: [timeoutMs, retry, circuitBreaker, fallback, rateLimiting, cache]
+  AI: [timeoutMs, retry, circuitBreaker, fallback, rateLimiting, rateLimitRps, cache, cacheHitRatio, idempotent]
 
 components:
   APPLICATION:

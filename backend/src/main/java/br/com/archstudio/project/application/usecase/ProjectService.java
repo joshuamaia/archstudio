@@ -7,6 +7,7 @@ import br.com.archstudio.project.domain.model.Project;
 import br.com.archstudio.project.domain.model.ProjectStatus;
 import br.com.archstudio.shared.application.PageResult;
 import br.com.archstudio.shared.domain.exception.DomainException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,11 +20,13 @@ class ProjectService implements ManageProjects {
 
     private final ProjectRepository projects;
     private final ProjectWorkspace workspace;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    ProjectService(ProjectRepository projects, ProjectWorkspace workspace, Clock clock) {
+    ProjectService(ProjectRepository projects, ProjectWorkspace workspace, ApplicationEventPublisher events, Clock clock) {
         this.projects = projects;
         this.workspace = workspace;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -49,8 +52,10 @@ class ProjectService implements ManageProjects {
 
     @Override
     public Project update(UUID id, UpdateProject c) {
-        return projects.update(get(id).edit(c.name(), c.description(), c.category(), c.tags(), c.requirements(),
+        Project edited = projects.update(get(id).edit(c.name(), c.description(), c.category(), c.tags(), c.requirements(),
                 c.status(), c.revision(), clock.instant()));
+        events.publishEvent(new ProjectEdited(id));
+        return edited;
     }
 
     @Override

@@ -60,6 +60,13 @@ export class SimulationPlayer {
     this.play();
   }
 
+  /** Moves by whole seconds, always paused. */
+  step(seconds: number): void {
+    this.pause();
+    const available = this.frames().at(-1)?.second ?? 0;
+    this.second.set(Math.min(available, Math.max(0, Math.floor(this.second() + 1e-6) + seconds)));
+  }
+
   private tick(): void {
     // Never goes ahead of what was already received.
     const available = this.frames().at(-1)?.second ?? 0;

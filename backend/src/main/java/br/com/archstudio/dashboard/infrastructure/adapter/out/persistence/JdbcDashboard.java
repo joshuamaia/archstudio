@@ -7,8 +7,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 
 /** Plain SQL aggregation: a handful of indexed queries instead of loading aggregates from every module. */
 @Repository
@@ -46,7 +49,28 @@ class JdbcDashboard implements ViewDashboard {
                 .query((rs, i) -> new Dashboard(rs.getLong("projects"), rs.getLong("architectures"), rs.getLong("versions"),
                         rs.getLong("components"), rs.getLong("analyses"), rs.getLong("simulations"),
                         nullable(rs, "average_score"), rs.getLong("critical_risks"), cards(""), cards("and p.favorite"),
-                        simulations(), evolution())).single();
+                        simulations(), evolution(), governance())).single();
+    }
+
+    private Governance governance() {
+        List<AttentionCard> latest = jdbc.sql("""
+                select distinct on (a.project_id) a.project_id, p.name, a.resilience_score, a.governance_score, a.drift_score,
+                       a.open_alerts, a.pending_reviews
+                from governance_assessment a join architecture_project p on p.id = a.project_id
+                where p.status <> 'ARCHIVED' order by a.project_id, a.created_at desc""")
+                .query((rs, i) -> new AttentionCard(rs.getObject("project_id", UUID.class), rs.getString("name"),
+                        nullable(rs, "resilience_score"), nullable(rs, "governance_score"), rs.getDouble("drift_score"),
+                        rs.getInt("open_alerts"), rs.getInt("pending_reviews"))).list();
+        return new Governance(latest.size(), average(latest, AttentionCard::resilience), average(latest, AttentionCard::governance),
+                average(latest, AttentionCard::drift), latest.stream().mapToLong(AttentionCard::openAlerts).sum(),
+                latest.stream().mapToLong(AttentionCard::pendingReviews).sum(),
+                latest.stream().filter(c -> c.openAlerts() > 0).sorted(Comparator.comparingInt(AttentionCard::openAlerts).reversed()
+                        .thenComparing(AttentionCard::name)).limit(5).toList());
+    }
+
+    private static Double average(List<AttentionCard> cards, Function<AttentionCard, Double> value) {
+        var statistics = cards.stream().map(value).filter(Objects::nonNull).mapToDouble(v -> v).summaryStatistics();
+        return statistics.getCount() == 0 ? null : Math.round(statistics.getAverage() * 10) / 10.0;
     }
 
     private List<ProjectCard> cards(String filter) {

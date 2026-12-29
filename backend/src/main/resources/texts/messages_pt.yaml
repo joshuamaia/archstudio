@@ -1,5 +1,36 @@
-adr: {status: Status, created: Criado em, updated: Atualizado em, components: Componentes, related: Decisões relacionadas, context: Contexto, problem: Problema, requirements: Requisitos, alternatives: Alternativas consideradas, decision: Decisão, justification: Justificativa, positive: Consequências positivas, negative: Consequências negativas, tradeOffs: Trade-offs}
+adr: {status: Status, created: Criado em, updated: Atualizado em, components: Componentes, related: Decisões relacionadas, context: Contexto, problem: Problema, requirements: Requisitos, alternatives: Alternativas consideradas, decision: Decisão, justification: Justificativa, positive: Consequências positivas, negative: Consequências negativas, tradeOffs: Trade-offs,
+  reviewState: Revisão, owners: Responsáveis, decidedOn: Decidida em, lastReviewedOn: Última revisão, supersededBy: Substituída por, links: Também trata de,
+  assumptions: Premissas, constraints: Restrições, evidence: Evidências, validationCriteria: Critérios de validação, triggers: Gatilhos de revisão,
+  review: {REVIEW_REQUIRED: Revisão necessária, UNDER_REVIEW: Em revisão, POTENTIAL_CONFLICT: Possível conflito},
+  trigger: {TECHNOLOGY_CHANGED: mudança de tecnologia, COMPONENT_REMOVED: componente removido, DEPENDENCY_ADDED: nova dependência, PROTOCOL_CHANGED: mudança de protocolo, COMMUNICATION_STYLE_CHANGED: mudança entre síncrono e assíncrono, DATABASE_CHANGED: mudança de banco de dados, SCALING_STRATEGY_CHANGED: mudança na estratégia de escala, SERVICE_ADDED: novo serviço, PROVIDER_CHANGED: mudança de provedor, REQUIREMENTS_CHANGED: mudança de requisitos, NEW_SINGLE_POINT_OF_FAILURE: novo ponto único de falha, INSTANCES: número de instâncias, COUPLING: número de conexões, PROPERTY: propriedade, INDICATOR: indicador, ASSUMPTION_EXPIRED: premissa expira em, REVIEW_DATE: revisão agendada para, SIMULATION: pior nível aceito em uma falha simulada}}
 doc: {requirements: Requisitos, diagram: Diagrama, components: Componentes, connections: Conexões, name: Nome, type: Tipo, properties: Propriedades, source: Origem, target: Destino, protocol: Protocolo, score: Pontuação arquitetural, coverage: cobertura, risks: Riscos e recomendações, decisions: Decisões, scoreNotice: "Avaliação heurística do modelo. Não certifica qualidade, segurança ou disponibilidade real."}
 advisor:
   language: Brazilian Portuguese
   test: "Responda com uma frase curta confirmando que você está funcionando."
+resilience:
+  notice: "Simulação virtual do modelo. Nenhum sistema real foi tocado e os números não são medições."
+  origin: Origem da falha
+  impacted: Componentes impactados
+  direct: Afetados diretamente
+  indirect: Afetados indiretamente
+  availability: Requisições simuladas respondidas
+  flows: Fluxos de negócio
+  flowsDown: Fluxos comprometidos
+  paths: Caminhos de propagação
+  protections: Mecanismos de proteção
+  risks: Riscos residuais
+  recommendations: Recomendações
+  acted: atuou durante a execução
+  idle: presente, não atuou
+  architecture: Arquitetura
+  working: cópia de trabalho
+  without: mecanismos desligados
+  resilience: Pontuação de resiliência
+  tolerance: Tolerância a falhas
+  redundancy: Cobertura de redundância
+  components: Componentes com resultado diferente
+  level: {OPERATIONAL: Operacional, UNDETERMINED: Indeterminado, DEGRADED: Degradado, HIGH_RISK: Alto risco, UNAVAILABLE: Indisponível}
+  pattern: {CIRCUIT_BREAKER: Circuit breaker, RETRY: Retry com backoff e jitter, TIMEOUT: Timeout, BULKHEAD: Bulkhead, FALLBACK: Fallback, DEAD_LETTER_QUEUE: Dead letter queue, RATE_LIMITING: Rate limiting, LOAD_BALANCING: Balanceamento de carga, REPLICATION: Replicação, FAILOVER: Failover, CACHE: Cache, IDEMPOTENCY: Idempotência, HEALTH_CHECK: Health check, AUTOSCALING: Autoscaling, BACKPRESSURE: Backpressure}
+  risk: {CRITICAL_COMPONENT_DOWN: Componentes críticos indisponíveis, FLOW_COMPROMISED: Componentes que comprometem um fluxo de negócio, NO_SPARE_INSTANCE: Origem sem instância reserva, MESSAGES_LOST: Mensagens perdidas, DUPLICATED_OPERATIONS: Operações que podem ter sido executadas duas vezes, NOT_RECOVERED: Os erros não cessaram antes do fim da execução, MISSING_INFORMATION: Componentes sem informação suficiente}
+  reason: {CALLER_WAITS_WITHOUT_LIMIT: Quem chama espera sem limite., CALLER_KEEPS_CALLING: Quem chama insiste em algo que está falhando., CALLER_HAS_NO_ALTERNATIVE: Quem chama não tem resposta alternativa., CALLER_THREADS_EXHAUSTED: Chamadas lentas ocupam todas as threads de quem chama., ORIGIN_HAS_ONE_INSTANCE: Existe uma única instância., ORIGIN_DOES_NOT_SWITCH: Nada move o tráfego para outra instância., FAILURE_DETECTED_LATE: Nada detecta a falha automaticamente., OVERLOADED: A carga está acima da capacidade., MESSAGES_BLOCKED: Mensagens que não podem ser processadas voltam para a fila., QUEUE_OVERFLOW: A fila atingiu o limite e perdeu mensagens., PUBLISHER_GIVES_UP: O produtor desiste na primeira falha., REPEATED_OPERATIONS: Chamadas repetidas podem executar a operação duas vezes.}
+demo: {category: Demonstração, version: Arquitetura de referência}

@@ -48,6 +48,14 @@ class SnapshotService implements ArchitectureSource {
         return versionId == null ? designer.load(projectId).model() : snapshot(version(projectId, versionId)).model();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public ArchitectureModel snapshot(UUID projectId, UUID snapshotId) {
+        designer.load(projectId);
+        return versions.snapshot(projectId, snapshotId).map(StoredSnapshot::model)
+                .orElseThrow(() -> DomainException.notFound("Snapshot", snapshotId));
+    }
+
     private ArchitectureVersion version(UUID projectId, UUID versionId) {
         return versions.find(projectId, versionId).orElseThrow(() -> DomainException.notFound("Version", versionId));
     }

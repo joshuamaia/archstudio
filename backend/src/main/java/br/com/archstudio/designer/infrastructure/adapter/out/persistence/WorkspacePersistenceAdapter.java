@@ -46,9 +46,14 @@ class WorkspacePersistenceAdapter implements WorkspaceRepository {
 
     @Override
     public Optional<Workspace> find(UUID projectId) {
-        return Optional.ofNullable(em.find(WorkspaceEntity.class, projectId)).map(w -> new Workspace(projectId, w.revision,
-                w.updatedAt, new ArchitectureModel(components(projectId).stream().map(mapper::toDomain).toList(),
-                connections(projectId).stream().map(mapper::toDomain).toList(), w.groups)));
+        return Optional.ofNullable(em.find(WorkspaceEntity.class, projectId)).map(w -> {
+            List<ComponentNode> components = components(projectId).stream().map(mapper::toDomain).toList();
+            Set<UUID> known = components.stream().map(ComponentNode::id).collect(Collectors.toSet());
+            // Another transaction may save between the two queries: a connection never points at something that was not read.
+            List<ConnectionEdge> connections = connections(projectId).stream().map(mapper::toDomain)
+                    .filter(e -> known.contains(e.sourceId()) && known.contains(e.targetId())).toList();
+            return new Workspace(projectId, w.revision, w.updatedAt, new ArchitectureModel(components, connections, w.groups));
+        });
     }
 
     /** Writes only the difference: untouched rows are neither deleted nor updated. */

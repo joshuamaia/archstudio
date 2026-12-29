@@ -17,6 +17,9 @@ public interface ArchitectureSource {
     /** Reads a model without creating a snapshot. */
     ArchitectureModel read(UUID projectId, UUID versionId);
 
+    /** Model frozen by a previous {@link #capture}. */
+    ArchitectureModel snapshot(UUID projectId, UUID snapshotId);
+
     record ArchitectureSnapshot(UUID id, UUID projectId, UUID versionId, Integer versionNumber, String hash,
                                 ArchitectureModel model) {
     }

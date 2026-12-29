@@ -1,0 +1,90 @@
+<div class="split">
+  <aside class="stack">
+    <section class="panel form">
+      <h2>{{ 'resilience.preset' | t }}</h2>
+      <div class="presets" role="group" [attr.aria-label]="'resilience.preset' | t">
+        @for (p of presets; track p.id) {
+          <button type="button" class="btn" [attr.aria-pressed]="preset()?.id === p.id" [disabled]="!available(p)" [title]="available(p) ? '' : ('resilience.presetMissing' | t)" (click)="choose(p)">{{ p.label | t }}</button>
+        }
+      </div>
+      @if (hint(); as h) {
+        @if (options().length) {
+          <label class="field"><span>{{ h | t }}</span>
+            <select class="input" (change)="retarget($any($event.target).value)">@for (o of options(); track o.value) {<option [value]="o.value" [selected]="o.value === target()">{{ o.name }}</option>}</select></label>
+        } @else {<p class="muted">{{ h | t }}</p>}
+      }
+      <div class="fields two">
+        <label class="field"><span>{{ 'simulation.traffic' | t }} <small>(req/s)</small></span><input class="input" type="number" min="0" max="10000000" step="any" required [value]="studio.config().baseRps" (input)="number('baseRps', $any($event.target))" /></label>
+        <label class="field"><span>{{ 'simulation.duration' | t }} <small>(s)</small></span><input class="input" type="number" min="5" max="1800" required [value]="studio.config().durationSeconds" (input)="number('durationSeconds', $any($event.target))" /></label>
+      </div>
+      <label class="field"><span>{{ 'resilience.runName' | t }}</span><input class="input" maxlength="120" [value]="studio.name()" (input)="studio.name.set($any($event.target).value)" /></label>
+      <button type="button" class="btn primary" [disabled]="run.running() || !studio.config().faults.length" (click)="studio.start()"><i class="pi pi-play" aria-hidden="true"></i>{{ 'simulation.start' | t }}</button>
+      <details><summary>{{ 'resilience.advanced' | t }}</summary>
+        <div class="form advanced">
+          <app-fault-list [model]="model()" [duration]="studio.config().durationSeconds" [faults]="studio.config().faults" (faultsChange)="customise($event)" />
+          <div>
+            <label class="check"><input type="checkbox" [checked]="studio.config().retriesEnabled" (change)="studio.set({ retriesEnabled: $any($event.target).checked })" />{{ 'simulation.retries' | t }}</label>
+            <label class="check"><input type="checkbox" [checked]="studio.config().circuitBreakersEnabled" (change)="studio.set({ circuitBreakersEnabled: $any($event.target).checked })" />{{ 'simulation.breakers' | t }}</label>
+            <label class="check"><input type="checkbox" [checked]="studio.config().fallbacksEnabled" (change)="studio.set({ fallbacksEnabled: $any($event.target).checked })" />{{ 'simulation.fallbacks' | t }}</label>
+          </div>
+        </div>
+      </details>
+    </section>
+    <section class="panel">
+      <h2>{{ 'simulation.history' | t }}</h2>
+      <ul class="plain history">
+        @for (s of studio.history.data(); track s.id) {
+          <li><button type="button" [attr.aria-current]="s.id === run.execution()?.id" (click)="openRun(s.id)">{{ s.name }}<small>{{ i18n.date(s.createdAt) }} · {{ s.status | label }}</small></button></li>
+        } @empty {<li class="muted">{{ 'dashboard.noSimulations' | t }}</li>}
+      </ul>
+    </section>
+  </aside>
+  <div class="stack">
+    <section class="panel stage">
+      <div class="controls">
+        @if (player.playing()) {<button type="button" class="btn primary" (click)="player.pause()"><i class="pi pi-pause" aria-hidden="true"></i>{{ 'simulation.pause' | t }}</button>}
+        @else {<button type="button" class="btn primary" [disabled]="!player.frames().length" (click)="player.play()"><i class="pi pi-play" aria-hidden="true"></i>{{ 'simulation.continue' | t }}</button>}
+        <button type="button" class="btn icon" [disabled]="!player.frames().length" [attr.aria-label]="'simulation.stepBack' | t" [title]="'simulation.stepBack' | t" (click)="player.step(-1)"><i class="pi pi-step-backward" aria-hidden="true"></i></button>
+        <button type="button" class="btn icon" [disabled]="!player.frames().length" [attr.aria-label]="'simulation.stepForward' | t" [title]="'simulation.stepForward' | t" (click)="player.step(1)"><i class="pi pi-step-forward" aria-hidden="true"></i></button>
+        <button type="button" class="btn" [disabled]="!player.frames().length" (click)="player.restart()"><i class="pi pi-replay" aria-hidden="true"></i>{{ 'simulation.restart' | t }}</button>
+        <button type="button" class="btn" [disabled]="!run.running() && !player.playing()" (click)="run.cancel(studio.projectId())"><i class="pi pi-stop" aria-hidden="true"></i>{{ 'action.cancel' | t }}</button>
+        <label class="row">{{ 'simulation.speed' | t }}<select class="input speed" (change)="player.speed.set(+$any($event.target).value)">@for (s of speeds; track s) {<option [value]="s" [selected]="s === player.speed()">{{ s }}×</option>}</select></label>
+        <output class="clock">{{ i18n.number(player.second()) }} / {{ player.duration() || studio.config().durationSeconds }} s</output>
+      </div>
+      <input class="timeline" type="range" min="0" [max]="player.duration() || 1" step="1" [disabled]="!player.frames().length" [attr.aria-label]="'simulation.timeline' | t" [value]="player.second()" (input)="jump(+$any($event.target).value)" />
+      <div class="blueprint drawing"><app-diagram [model]="model()" [marks]="marks()" [edgeMarks]="edgeMarks()" [selectable]="true" [selection]="selection()" [label]="'resilience.stage' | t" (picked)="pickComponent($event)" (edgePicked)="pickConnection($event)" /></div>
+      <p class="legend" role="group" [attr.aria-label]="'resilience.legend' | t">@for (l of levels; track l) {<app-level [value]="l" />}</p>
+    </section>
+    @if (player.frames().length) {
+      <div class="grid-2">
+        <section class="panel"><h3>{{ 'resilience.paths' | t }}</h3><app-level-strip [frames]="player.frames()" [duration]="player.duration()" [second]="player.second()" [names]="studio.nameOf" /></section>
+        <section class="panel"><h3>{{ 'simulation.timelineEvents' | t }}</h3><ol class="events" tabindex="0" [attr.aria-label]="'simulation.timelineEvents' | t">@for (e of player.visibleEvents(); track e.sequence) {<li><span class="num">{{ i18n.number(e.second) }} s</span><button type="button" (click)="jump(e.second)">{{ describe(e) }}</button></li>} @empty {<li class="muted">{{ 'simulation.quiet' | t }}</li>}</ol></section>
+      </div>
+    }
+    <section class="panel stage">
+      <header><h2>{{ 'resilience.impact' | t }}</h2>
+        @if (studio.impact.data()) {<div class="row"><button type="button" class="btn" (click)="export('md')"><i class="pi pi-download" aria-hidden="true"></i>Markdown</button><button type="button" class="btn" (click)="export('json')"><i class="pi pi-download" aria-hidden="true"></i>JSON</button></div>}</header>
+      <app-status [state]="studio.impact" />
+      @if (studio.impact.data(); as impact) {<app-impact-panel [impact]="impact" [element]="studio.nameOf" />} @else {<p class="muted">{{ 'resilience.impactEmpty' | t }}</p>}
+    </section>
+    @if (studio.impact.data(); as impact) {
+      <section class="panel stage">
+        <h2>{{ 'resilience.recommendations' | t }}</h2>
+        @if (impact.recommendations.length) {
+          <p class="muted">{{ 'resilience.recommendationsText' | t }}</p>
+          <ul class="plain recommendations">
+            @for (r of impact.recommendations; track $index) {
+              <li><label class="check"><input type="checkbox" [checked]="studio.isSelected(r.policy)" (change)="studio.toggle(r.policy)" /><strong>{{ r.policy.pattern | label }}</strong> — {{ studio.nameOf(r.policy.targetId) }}</label><small>{{ r.reason | label }} {{ studio.describe(r.policy) }}</small></li>
+            }
+          </ul>
+          <div class="row">
+            <button type="button" class="btn primary" [disabled]="!studio.selected().length" (click)="compareSelected()">{{ 'resilience.compareSelected' | t }}</button>
+            <button type="button" class="btn" [disabled]="!studio.selected().length" (click)="applySelected()">{{ 'resilience.applySelected' | t }}</button>
+          </div>
+        } @else {<p class="muted">{{ 'resilience.noRecommendations' | t }}</p>}
+      </section>
+      <section class="panel"><app-ask-box [projectId]="studio.projectId()" [questions]="questions" [focus]="{ simulationId: run.execution()!.id }" /></section>
+    }
+    <p class="notice"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ 'simulation.notice' | t }}</p>
+  </div>
+</div>

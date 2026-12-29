@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/api';
-import type { Template, TemplateSummary } from '../../core/api/models';
+import type { DemoScenario, Template, TemplateSummary } from '../../core/api/models';
 import { TranslatePipe } from '../../core/i18n/i18n';
 import type { TextKey } from '../../core/i18n/en-US';
+import { Notifier } from '../../core/notifier';
 import { Diagram } from '../../shared/diagram/diagram';
 import { Loadable } from '../../shared/loadable';
 import { StatusView } from '../../shared/ui/ui';
@@ -19,6 +20,26 @@ import { StatusView } from '../../shared/ui/ui';
           <p>{{ 'templates.subtitle' | t }}</p>
         </div>
       </div>
+      <section class="panel">
+        <h2>{{ 'templates.demos' | t }}</h2>
+        <p class="muted">{{ 'templates.demosText' | t }}</p>
+        <app-status [state]="demos" />
+        <ul class="plain demos">
+          @for (d of demos.data(); track d.id) {
+            <li>
+              <h3>{{ d.name }}</h3>
+              <p>{{ d.description }}</p>
+              <p class="muted">
+                <strong>{{ 'templates.demoTry' | t }}:</strong> {{ d.hint }}
+              </p>
+              <button type="button" class="btn" [disabled]="!!creating()" (click)="create(d)">
+                <i class="pi pi-plus" aria-hidden="true"></i>{{ 'templates.demoCreate' | t
+                }}<span class="sr-only">: {{ d.name }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
       <app-status [state]="list" />
       <div class="split">
         <nav class="panel" [attr.aria-label]="'templates.title' | t">
@@ -118,6 +139,22 @@ import { StatusView } from '../../shared/ui/ui';
         border-color: var(--primary);
       }
     }
+    .demos {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+      li {
+        display: grid;
+        gap: 0.5rem;
+        grid-template-rows: auto 1fr auto auto;
+        justify-items: start;
+        padding: 0.9rem;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        font-size: 0.9rem;
+      }
+    }
     .drawing {
       height: 23rem;
       margin-top: 1rem;
@@ -135,6 +172,10 @@ import { StatusView } from '../../shared/ui/ui';
 })
 export class TemplatesPage {
   private readonly api = inject(Api);
+  private readonly router = inject(Router);
+  private readonly notifier = inject(Notifier);
+  protected readonly demos = new Loadable<DemoScenario[]>();
+  protected readonly creating = signal('');
   protected readonly list = new Loadable<TemplateSummary[]>();
   protected readonly detail = new Loadable<Template>();
   protected readonly groups = computed(() => {
@@ -154,7 +195,18 @@ export class TemplatesPage {
   ] as const;
 
   constructor() {
+    this.demos.load(this.api.demoScenarios());
     this.list.load(this.api.templates(), (all) => all.length && this.show(all[0].id));
+  }
+  protected create(d: DemoScenario): void {
+    this.creating.set(d.id);
+    this.api.createDemo(d.id).subscribe({
+      next: ({ projectId }) => this.router.navigate(['/projects', projectId]),
+      error: (error) => {
+        this.creating.set('');
+        this.notifier.failure(error);
+      },
+    });
   }
   protected show(id: string): void {
     this.detail.load(this.api.template(id));

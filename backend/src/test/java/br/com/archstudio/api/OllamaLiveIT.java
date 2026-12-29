@@ -39,4 +39,23 @@ class OllamaLiveIT extends IntegrationTest {
         assertThat(events.getLast().name()).isEqualTo("completed");
         assertThat(events.getLast().data().at("/content/alternatives").size()).isPositive();
     }
+
+    @Test
+    void realModelExplainsASimulationAndSuggestsTriggers() {
+        String project = ok("POST", "/demo-scenarios/integrated-governance", null).get("projectId").asString();
+        String simulation = get("/projects/" + project + "/simulations").get(0).get("id").asString();
+        var answer = stream("/projects/" + project + "/advisor", Map.of("question", "Explain the result of this simulation in three sentences.",
+                "focus", Map.of("simulationId", simulation)));
+        assertThat(answer.getLast().name()).isEqualTo("completed");
+        assertThat(answer.getLast().data().at("/message/content").asString()).containsIgnoringCase("notification");
+
+        var decision = get("/projects/" + project + "/decisions").get(0);
+        var draft = stream("/projects/" + project + "/advisor/trigger-draft/" + decision.get("id").asString(), Map.of());
+        assertThat(draft.getLast().name()).isEqualTo("completed");
+        // Whatever the model says, only valid conditions pass and nothing is stored.
+        assertThat(draft.getLast().data().get("triggers").isArray()).isTrue();
+        assertThat(get("/projects/" + project + "/decisions").get(0).get("revision")).isEqualTo(decision.get("revision"));
+        System.out.println("ANSWER " + answer.getLast().data().at("/message/content").asString());
+        System.out.println("TRIGGERS " + draft.getLast().data());
+    }
 }

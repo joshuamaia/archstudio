@@ -1,5 +1,36 @@
-adr: {status: Status, created: Created, updated: Updated, components: Components, related: Related decisions, context: Context, problem: Problem, requirements: Requirements, alternatives: Considered alternatives, decision: Decision, justification: Justification, positive: Positive consequences, negative: Negative consequences, tradeOffs: Trade-offs}
+adr: {status: Status, created: Created, updated: Updated, components: Components, related: Related decisions, context: Context, problem: Problem, requirements: Requirements, alternatives: Considered alternatives, decision: Decision, justification: Justification, positive: Positive consequences, negative: Negative consequences, tradeOffs: Trade-offs,
+  reviewState: Review, owners: Owners, decidedOn: Decided on, lastReviewedOn: Last review, supersededBy: Superseded by, links: Also about,
+  assumptions: Assumptions, constraints: Constraints, evidence: Evidence, validationCriteria: Validation criteria, triggers: Review triggers,
+  review: {REVIEW_REQUIRED: Review required, UNDER_REVIEW: Under review, POTENTIAL_CONFLICT: Potential conflict},
+  trigger: {TECHNOLOGY_CHANGED: technology changed, COMPONENT_REMOVED: component removed, DEPENDENCY_ADDED: new dependency, PROTOCOL_CHANGED: protocol changed, COMMUNICATION_STYLE_CHANGED: synchronous or asynchronous style changed, DATABASE_CHANGED: database changed, SCALING_STRATEGY_CHANGED: scaling strategy changed, SERVICE_ADDED: new service, PROVIDER_CHANGED: provider changed, REQUIREMENTS_CHANGED: requirements changed, NEW_SINGLE_POINT_OF_FAILURE: new single point of failure, INSTANCES: number of instances, COUPLING: number of connections, PROPERTY: property, INDICATOR: indicator, ASSUMPTION_EXPIRED: assumption expires on, REVIEW_DATE: review scheduled for, SIMULATION: worst level accepted in a simulated failure}}
 doc: {requirements: Requirements, diagram: Diagram, components: Components, connections: Connections, name: Name, type: Type, properties: Properties, source: Source, target: Target, protocol: Protocol, score: Architecture score, coverage: coverage, risks: Risks and recommendations, decisions: Decisions, scoreNotice: "Heuristic evaluation of the model. It does not certify quality, security or real availability."}
 advisor:
   language: English
   test: "Answer with one short sentence confirming that you are working."
+resilience:
+  notice: "Virtual simulation of the model. No real system was touched and the numbers are not measurements."
+  origin: Origin of the failure
+  impacted: Components impacted
+  direct: Directly affected
+  indirect: Indirectly affected
+  availability: Simulated requests answered
+  flows: Business flows
+  flowsDown: Compromised flows
+  paths: Propagation paths
+  protections: Protection mechanisms
+  risks: Residual risks
+  recommendations: Recommendations
+  acted: acted during the run
+  idle: present, did not act
+  architecture: Architecture
+  working: working copy
+  without: mechanisms off
+  resilience: Resilience score
+  tolerance: Fault tolerance
+  redundancy: Redundancy coverage
+  components: Components with a different result
+  level: {OPERATIONAL: Operational, UNDETERMINED: Undetermined, DEGRADED: Degraded, HIGH_RISK: High risk, UNAVAILABLE: Unavailable}
+  pattern: {CIRCUIT_BREAKER: Circuit breaker, RETRY: Retry with backoff and jitter, TIMEOUT: Timeout, BULKHEAD: Bulkhead, FALLBACK: Fallback, DEAD_LETTER_QUEUE: Dead letter queue, RATE_LIMITING: Rate limiting, LOAD_BALANCING: Load balancing, REPLICATION: Replication, FAILOVER: Failover, CACHE: Cache, IDEMPOTENCY: Idempotency, HEALTH_CHECK: Health check, AUTOSCALING: Autoscaling, BACKPRESSURE: Backpressure}
+  risk: {CRITICAL_COMPONENT_DOWN: Critical components unavailable, FLOW_COMPROMISED: Components that compromise a business flow, NO_SPARE_INSTANCE: Origin without a spare instance, MESSAGES_LOST: Messages lost, DUPLICATED_OPERATIONS: Operations that may have run twice, NOT_RECOVERED: The errors did not stop before the end of the run, MISSING_INFORMATION: Components without enough information}
+  reason: {CALLER_WAITS_WITHOUT_LIMIT: The caller waits without a limit., CALLER_KEEPS_CALLING: The caller keeps calling something that is failing., CALLER_HAS_NO_ALTERNATIVE: The caller has no alternative answer., CALLER_THREADS_EXHAUSTED: Slow calls take every thread of the caller., ORIGIN_HAS_ONE_INSTANCE: There is a single instance., ORIGIN_DOES_NOT_SWITCH: Nothing moves the traffic to another instance., FAILURE_DETECTED_LATE: Nothing detects the failure automatically., OVERLOADED: The load is above the capacity., MESSAGES_BLOCKED: Messages that cannot be processed return to the queue., QUEUE_OVERFLOW: The queue reached its limit and lost messages., PUBLISHER_GIVES_UP: The producer gives up on the first failure., REPEATED_OPERATIONS: Repeated calls may run the operation twice.}
+demo: {category: Demonstration, version: Reference architecture}

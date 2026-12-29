@@ -14,6 +14,10 @@ public interface DesignArchitecture {
     /** Replaces the whole model if {@code expectedRevision} is current. */
     Workspace save(UUID projectId, ArchitectureModel model, long expectedRevision);
 
+    /** Published inside the transaction that changed the working copy (Observer). */
+    record ArchitectureSaved(UUID projectId) {
+    }
+
     /** Replaces the model regardless of its revision (restore and import). */
     Workspace overwrite(UUID projectId, ArchitectureModel model);
 

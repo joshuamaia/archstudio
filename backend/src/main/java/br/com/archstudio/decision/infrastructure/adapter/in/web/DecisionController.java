@@ -3,10 +3,14 @@ package br.com.archstudio.decision.infrastructure.adapter.in.web;
 import br.com.archstudio.decision.application.port.in.ManageDecisions;
 import br.com.archstudio.decision.application.port.in.ManageDecisions.Revision;
 import br.com.archstudio.decision.application.port.in.ManageDecisions.SaveDecision;
+import br.com.archstudio.decision.domain.model.DecisionGovernance;
+import br.com.archstudio.decision.domain.model.DecisionLink;
 import br.com.archstudio.decision.domain.model.DecisionRecord;
 import br.com.archstudio.decision.domain.model.DecisionRecord.Alternative;
 import br.com.archstudio.decision.domain.model.DecisionRecord.Content;
+import br.com.archstudio.decision.domain.model.DecisionRecord.Edition;
 import br.com.archstudio.decision.domain.model.DecisionStatus;
+import br.com.archstudio.decision.domain.model.ReviewTrigger;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -24,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,14 +48,25 @@ class DecisionController {
                            @Size(max = 30) List<@NotBlank @Size(max = 1000) String> positiveConsequences,
                            @Size(max = 30) List<@NotBlank @Size(max = 1000) String> negativeConsequences,
                            @Size(max = 20000) String tradeOffs, @Size(max = 300) List<UUID> componentIds,
-                           @Size(max = 100) List<UUID> relatedIds, UUID versionId, boolean aiSuggested, long revision) {
+                           @Size(max = 100) List<UUID> relatedIds, UUID versionId, boolean aiSuggested, long revision,
+                           @Size(max = 30) List<@NotBlank @Size(max = 1000) String> assumptions,
+                           @Size(max = 30) List<@NotBlank @Size(max = 1000) String> constraints,
+                           @Size(max = 30) List<@NotBlank @Size(max = 1000) String> evidence,
+                           @Size(max = 30) List<@NotBlank @Size(max = 1000) String> validationCriteria,
+                           @Size(max = 20) List<@NotBlank @Size(max = 120) String> owners, LocalDate decidedOn,
+                           LocalDate lastReviewedOn, @Size(max = 50) List<@NotNull DecisionLink> links,
+                           @Size(max = 50) List<@NotNull ReviewTrigger> triggers, @Size(max = 2000) String changeReason) {
         SaveDecision toCommand() {
             List<Alternative> options = alternatives == null ? List.of() : alternatives.stream()
                     .map(a -> new Alternative(a.name(), a.description() == null ? "" : a.description())).toList();
-            return new SaveDecision(title, status, new Content(context, problem, requirements, options, decision,
-                    justification, positiveConsequences, negativeConsequences, tradeOffs), componentIds, relatedIds,
-                    versionId, revision);
+            Content content = new Content(context, problem, requirements, options, decision, justification,
+                    positiveConsequences, negativeConsequences, tradeOffs, assumptions, constraints, evidence, validationCriteria);
+            return new SaveDecision(new Edition(title, status, content, componentIds, relatedIds, versionId,
+                    new DecisionGovernance(owners, decidedOn, lastReviewedOn, links, triggers, null, null)), changeReason, revision);
         }
+    }
+
+    record SupersedeRequest(@NotNull UUID replacementId, @Size(max = 2000) String reason) {
     }
 
     private final ManageDecisions decisions;
@@ -79,6 +95,12 @@ class DecisionController {
     @PutMapping("/{id}")
     DecisionRecord update(@PathVariable UUID projectId, @PathVariable UUID id, @Valid @RequestBody DecisionRequest request) {
         return decisions.update(projectId, id, request.toCommand());
+    }
+
+    /** The old decision becomes superseded and both point at each other. */
+    @PostMapping("/{id}/supersede")
+    DecisionRecord supersede(@PathVariable UUID projectId, @PathVariable UUID id, @Valid @RequestBody SupersedeRequest request) {
+        return decisions.supersede(projectId, id, request.replacementId(), request.reason());
     }
 
     @DeleteMapping("/{id}")

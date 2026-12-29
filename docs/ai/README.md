@@ -86,11 +86,15 @@ The first answer after starting Ollama includes loading several gigabytes. On a 
 
 ## What the model receives
 
-The context is assembled by code, not by the model: diagram, findings, scores, latest capacity plan, simulations and decisions. Components become short codes such as `[C1]`. When the context is too long, the components least related to the question are left out and the page says so.
+The context is assembled by code, not by the model: diagram, findings, scores, latest capacity plan, simulations, decisions, resilience indicators, open alerts and evidence. Each part is labelled: *deterministic* (rules and formulas), *simulation* (an estimate) or *recorded* (written by a person). A question asked from a simulation, comparison or decision focuses on it. Components become short codes such as `[C1]`. When the context is too long, the components least related to the question are left out and the page says so.
 
 Code checks every reference in the answer. Known codes become names; invented ones are marked. This finds invented components, not wrong reasoning.
 
 Answers of `/advisor/decision-draft` must follow a JSON schema and be valid; otherwise the draft is refused. A draft only fills in the form: nothing is saved until the person saves it.
+
+`/advisor/trigger-draft/{decision}` suggests [review triggers](../governance/README.md#triggers) in the same way. Each suggestion goes through the validation of typed triggers, and the invalid ones are discarded and counted. In a run with `qwen3:8b` on 2026-12-29, six suggestions were valid and none was discarded. Being valid does not make a trigger useful: read them.
+
+The AI never creates alerts, changes a status or calculates an indicator.
 
 ## Safety
 

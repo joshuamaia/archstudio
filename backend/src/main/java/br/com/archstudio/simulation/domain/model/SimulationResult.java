@@ -12,14 +12,18 @@ public record SimulationResult(List<Frame> frames, List<Event> events, Summary s
                         List<UUID> openBreakers) {
     }
 
-    /** {@code utilization} is null when the capacity of the component is unknown. */
+    /**
+     * @param utilization null when the capacity of the component is unknown
+     * @param level       null in runs stored before the levels existed
+     */
     public record NodeFrame(ComponentState state, double rps, Double utilization, double errorRate, double latencyMs,
-                            double backlog, int replicas) {
+                            double backlog, int replicas, ImpactLevel level) {
     }
 
     public enum EventType {
         FAULT_STARTED, FAULT_ENDED, STATE_CHANGED, BREAKER_OPENED, BREAKER_HALF_OPEN, BREAKER_CLOSED,
-        FALLBACK_ACTIVE, RECOVERY_STARTED, RECOVERY_COMPLETED, QUEUE_FULL
+        FALLBACK_ACTIVE, RECOVERY_STARTED, RECOVERY_COMPLETED, QUEUE_FULL, FAILOVER_COMPLETED, SCALED_OUT,
+        REPLICAS_ISOLATED
     }
 
     /** @param detail fault type or the cause of a state change, as a language-neutral code */
@@ -31,11 +35,15 @@ public record SimulationResult(List<Frame> frames, List<Event> events, Summary s
      * @param availability       percentage of simulated requests answered successfully
      * @param recoverySeconds    seconds from the first failure until the error rate returned to normal; null if it never did
      * @param truncatedEvents    events not recorded because of the limit
+     * @param deadLettered       messages moved to a dead letter queue instead of blocking the consumers
+     * @param duplicates         operations that may have run twice because the target does not declare idempotency
+     * @param rejectedRequests   requests refused by rate limits
      */
     public record Summary(double totalRequests, double failedRequests, double availability, double peakErrorRate,
                           double averageLatencyMs, double peakLatencyMs, double maxBacklog, double lostMessages,
                           Integer firstFailureSecond, Integer recoverySeconds, int affectedComponents,
                           UUID mostLoadedComponentId, Double peakUtilization, Map<UUID, ComponentState> worstStates,
-                          int processedEvents, int truncatedEvents) {
+                          int processedEvents, int truncatedEvents, Map<UUID, ImpactLevel> worstLevels,
+                          Double deadLettered, Double duplicates, Double rejectedRequests) {
     }
 }

@@ -11,6 +11,7 @@ import br.com.archstudio.simulation.domain.model.SimulationResult.Event;
 import br.com.archstudio.simulation.domain.model.SimulationResult.Frame;
 import br.com.archstudio.simulation.domain.service.SimulationEngine;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -33,15 +34,18 @@ class SimulationService implements SimulateArchitecture {
 
     private final SimulationRepository repository;
     private final ArchitectureSource source;
+    private final ApplicationEventPublisher publisher;
     private final MeterRegistry metrics;
     private final Clock clock;
     private final int historyLimit;
     private final Map<UUID, AtomicBoolean> running = new ConcurrentHashMap<>();
 
-    SimulationService(SimulationRepository repository, ArchitectureSource source, MeterRegistry metrics, Clock clock,
+    SimulationService(SimulationRepository repository, ArchitectureSource source,
+                      ApplicationEventPublisher publisher, MeterRegistry metrics, Clock clock,
                       ArchStudioProperties properties) {
         this.repository = repository;
         this.source = source;
+        this.publisher = publisher;
         this.metrics = metrics;
         this.clock = clock;
         this.historyLimit = properties.limits().maxHistoryPerProject();
@@ -81,6 +85,7 @@ class SimulationService implements SimulateArchitecture {
                     TimeUnit.NANOSECONDS.toMillis(elapsed));
             repository.finish(done, result.events());
             repository.prune(c.projectId(), historyLimit);
+            publisher.publishEvent(new SimulationCompleted(done, result.events()));
             return done;
         } catch (CancellationException e) {
             finishWithoutResult(execution, Status.CANCELLED, start);

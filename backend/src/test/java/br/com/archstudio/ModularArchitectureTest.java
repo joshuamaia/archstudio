@@ -59,7 +59,7 @@ class ModularArchitectureTest {
                     "br.com.archstudio.catalog..", "br.com.archstudio.analysis..", "br.com.archstudio.scoring..",
                     "br.com.archstudio.capacity..", "br.com.archstudio.simulation..", "br.com.archstudio.advisor..",
                     "br.com.archstudio.versioning..", "br.com.archstudio.decision..", "br.com.archstudio.cost..",
-                    "br.com.archstudio.exchange..");
+                    "br.com.archstudio.exchange..", "br.com.archstudio.resilience..", "br.com.archstudio.governance..");
 
     private static String module(String packageName) {
         String[] parts = packageName.split("\\.");

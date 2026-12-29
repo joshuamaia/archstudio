@@ -12,12 +12,13 @@ import {
   updateConnection,
   withProperty,
 } from './graph-ops';
+import { ComponentDecisions } from '../governance/component-decisions';
 import { PropertyFields } from './property-fields';
 
 /** Edits what is selected. Every keystroke goes to the model, but the field itself is never recreated. */
 @Component({
   selector: 'app-property-panel',
-  imports: [PropertyFields, TranslatePipe, LabelPipe],
+  imports: [PropertyFields, ComponentDecisions, TranslatePipe, LabelPipe],
   template: `
     @if (component(); as c) {
       <h2>{{ 'panel.component' | t }}</h2>
@@ -43,6 +44,7 @@ import { PropertyFields } from './property-fields';
           (input)="describe($any($event.target).value)"
         ></textarea>
       </label>
+      <app-component-decisions [projectId]="projectId()" [componentId]="c.id" />
       <app-property-fields
         [definitions]="definitions()"
         [values]="c.properties"
@@ -135,6 +137,7 @@ import { PropertyFields } from './property-fields';
 })
 export class PropertyPanel {
   readonly catalog = input.required<Catalog>();
+  readonly projectId = input.required<string>();
   protected readonly store = inject(EditorStore);
   private readonly notifier = inject(Notifier);
   protected readonly connectionProperties = CONNECTION_PROPERTIES;

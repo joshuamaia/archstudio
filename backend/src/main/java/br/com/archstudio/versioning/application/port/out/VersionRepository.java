@@ -15,6 +15,8 @@ public interface VersionRepository {
 
     Optional<StoredSnapshot> snapshot(UUID snapshotId);
 
+    Optional<StoredSnapshot> snapshot(UUID projectId, UUID snapshotId);
+
     void insert(ArchitectureVersion version);
 
     List<ArchitectureVersion> findByProject(UUID projectId);

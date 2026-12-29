@@ -3,6 +3,7 @@ package br.com.archstudio.demo;
 import br.com.archstudio.analysis.application.port.in.AnalyseArchitecture;
 import br.com.archstudio.catalog.application.usecase.CatalogService;
 import br.com.archstudio.decision.application.port.in.ManageDecisions;
+import br.com.archstudio.decision.domain.model.DecisionRecord;
 import br.com.archstudio.decision.domain.model.DecisionRecord.Alternative;
 import br.com.archstudio.decision.domain.model.DecisionRecord.Content;
 import br.com.archstudio.decision.domain.model.DecisionStatus;
@@ -95,7 +96,7 @@ class DemoDataSeeder implements ApplicationRunner {
 
         List<UUID> database = designer.load(legacy.id()).model().components().stream()
                 .filter(c -> c.isType("MYSQL")).map(ComponentNode::id).toList();
-        var saved = decisions.create(legacy.id(), new ManageDecisions.SaveDecision("Break the synchronous cycle between services",
+        var saved = decisions.create(legacy.id(), new ManageDecisions.SaveDecision(new DecisionRecord.Edition("Break the synchronous cycle between services",
                 DecisionStatus.PROPOSED, new Content("Orders, Billing, Stock and Pricing call each other in a closed loop.",
                 "A failure in any service reaches all the others and none can be deployed alone.",
                 "Keep the current public API. No downtime.",
@@ -104,9 +105,9 @@ class DemoDataSeeder implements ApplicationRunner {
                 "Remove the call from Pricing to Orders and let Orders hold the data it needs.",
                 "It is the smallest change that makes the dependency graph acyclic.",
                 List.of("Pricing can be deployed independently"), List.of("Prices may be a few seconds old in Orders"),
-                "Autonomy in exchange for eventual consistency."), database, List.of(), null, 0), false);
-        decisions.update(legacy.id(), saved.id(), new ManageDecisions.SaveDecision(saved.title(), DecisionStatus.ACCEPTED,
-                saved.content(), saved.componentIds(), List.of(), null, saved.revision()));
+                "Autonomy in exchange for eventual consistency."), database, List.of(), null, null), "", 0), false);
+        decisions.update(legacy.id(), saved.id(), new ManageDecisions.SaveDecision(new DecisionRecord.Edition(saved.title(),
+                DecisionStatus.ACCEPTED, saved.content(), saved.componentIds(), List.of(), null, saved.governance()), "", saved.revision()));
     }
 
     private Project project(String name, String description, String category, List<String> tags, String requirements,

@@ -14,13 +14,34 @@ const project = [
   'advisor',
   'code',
 ];
+/** Projects with decisions, alerts, evidence and simulations, so that no section is checked while empty. */
+const evolution = [
+  'resilience',
+  'resilience?view=failure',
+  'resilience?view=mechanisms',
+  'resilience?view=comparison',
+  'governance',
+  'governance?view=alerts',
+  'governance?view=trace',
+  'governance?view=matrix',
+  'governance?view=drift',
+  'governance?view=history',
+  'decisions?demo',
+];
 
 /** WCAG 2.2 A and AA, in both themes, on a desktop and on a phone. */
-for (const path of [...general, ...project]) {
-  test(`accessible: ${path}`, async ({ page, createProject }) => {
-    const url = path.startsWith('/')
-      ? path
-      : `/projects/${(await createProject('ecommerce')).id}/${path}`;
+for (const path of [...general, ...project, ...evolution]) {
+  test(`accessible: ${path}`, async ({ page, request, keep, createProject }) => {
+    let url = path;
+    if (evolution.includes(path)) {
+      const demo = await request.post('/api/v1/demo-scenarios/architecture-drift');
+      const { projectId } = await demo.json();
+      keep(projectId);
+      const [run] = await (await request.get(`/api/v1/projects/${projectId}/simulations`)).json();
+      url = `/projects/${projectId}/${path}${path.endsWith('=failure') ? `&run=${run.id}` : ''}`;
+    } else if (!path.startsWith('/')) {
+      url = `/projects/${(await createProject('ecommerce')).id}/${path}`;
+    }
     for (const theme of ['light', 'dark']) {
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });

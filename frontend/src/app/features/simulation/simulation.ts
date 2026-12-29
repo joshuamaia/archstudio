@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
   effect,
   inject,
   input,
@@ -10,13 +9,9 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Subscription } from 'rxjs';
 import { Api } from '../../core/api/api';
 import {
   Architecture,
-  Fault,
-  FAULT_TYPES,
-  FaultType,
   Frame,
   Scenario,
   Simulation,
@@ -30,20 +25,10 @@ import { axes, Chart, ChartTokens, legend } from '../../shared/charts/chart';
 import { Diagram, NodeMark } from '../../shared/diagram/diagram';
 import { Loadable } from '../../shared/loadable';
 import { Badge, EmptyView, STATE_STYLE, StatusView } from '../../shared/ui/ui';
+import { FaultList, newFault } from './fault-list';
 import { SimulationPlayer } from './player';
+import { describeEvent, SimulationRun } from './run';
 
-const GLOBAL: ReadonlySet<FaultType> = new Set<FaultType>(['TRAFFIC_INCREASE', 'TRAFFIC_SPIKE']);
-/** Default magnitude and its unit. Types that are missing here do not use a magnitude. */
-const MAGNITUDE: Partial<Record<FaultType, { value: number; max: number; label: TextKey }>> = {
-  TRAFFIC_INCREASE: { value: 3, max: 1000, label: 'fault.multiplier' },
-  TRAFFIC_SPIKE: { value: 5, max: 1000, label: 'fault.multiplier' },
-  LATENCY_INCREASE: { value: 10, max: 1000, label: 'fault.multiplier' },
-  CPU_SATURATION: { value: 0.7, max: 1, label: 'fault.fraction' },
-  MEMORY_SATURATION: { value: 0.8, max: 1, label: 'fault.fraction' },
-  MESSAGE_ACCUMULATION: { value: 5000, max: 1e9, label: 'fault.messages' },
-  REPLICA_LOSS: { value: 1, max: 1000, label: 'fault.replicas' },
-  SCALE_OUT: { value: 2, max: 1000, label: 'fault.replicas' },
-};
 const DEFAULTS: SimulationConfig = {
   durationSeconds: 90,
   baseRps: 100,
@@ -54,12 +39,23 @@ const DEFAULTS: SimulationConfig = {
   circuitBreakersEnabled: true,
   fallbacksEnabled: true,
   faults: [],
+  explicitPatterns: true,
 };
 
 @Component({
   selector: 'app-simulation',
-  imports: [RouterLink, TranslatePipe, LabelPipe, Chart, Diagram, Badge, StatusView, EmptyView],
-  providers: [SimulationPlayer],
+  imports: [
+    RouterLink,
+    TranslatePipe,
+    LabelPipe,
+    Chart,
+    Diagram,
+    Badge,
+    StatusView,
+    EmptyView,
+    FaultList,
+  ],
+  providers: [SimulationPlayer, SimulationRun],
   templateUrl: './simulation.html',
   styleUrl: './simulation.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,9 +69,8 @@ export class SimulationPage {
   protected readonly player = inject(SimulationPlayer);
   private readonly api = inject(Api);
   private readonly notifier = inject(Notifier);
-  private subscription?: Subscription;
+  protected readonly simulation = inject(SimulationRun);
 
-  protected readonly faultTypes = FAULT_TYPES;
   protected readonly speeds = [1, 2, 4, 10, 30];
   protected readonly architecture = new Loadable<Architecture>();
   protected readonly history = new Loadable<Simulation[]>();
@@ -83,17 +78,11 @@ export class SimulationPage {
   protected readonly config = signal<SimulationConfig>(DEFAULTS);
   protected readonly name = signal('');
   protected readonly scenario = signal<Scenario | null>(null);
-  protected readonly running = signal(false);
-  protected readonly execution = signal<Simulation | null>(null);
+  protected readonly running = this.simulation.running;
+  protected readonly execution = this.simulation.execution;
   protected readonly compared = signal<Simulation | null>(null);
-  protected readonly selected = signal('');
-
-  private readonly names = computed(
-    () => new Map(this.architecture.data()?.components.map((c) => [c.id, c.name])),
-  );
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.subscription?.unsubscribe());
     effect(() => {
       const id = this.projectId();
       untracked(() => {
@@ -140,133 +129,30 @@ export class SimulationPage {
       this.set({ [key]: field.value === '' ? null : field.valueAsNumber });
     }
   }
-  protected needsComponent(type: FaultType): boolean {
-    return !GLOBAL.has(type);
-  }
-  protected magnitude(type: FaultType) {
-    return MAGNITUDE[type];
-  }
   protected addFault(): void {
     this.set({
       faults: [
         ...this.config().faults,
-        {
-          type: 'TRAFFIC_SPIKE',
-          componentId: null,
-          atSecond: 10,
-          durationSeconds: 15,
-          magnitude: 5,
-        },
+        newFault('TRAFFIC_SPIKE', this.architecture.data()!, 10, 15),
       ],
     });
   }
-  protected changeFault(index: number, change: Partial<Fault>): void {
-    this.set({
-      faults: this.config().faults.map((f, i) => {
-        if (i !== index) {
-          return f;
-        }
-        const next = { ...f, ...change };
-        if (change.type) {
-          next.componentId = GLOBAL.has(change.type)
-            ? null
-            : (f.componentId ?? this.architecture.data()!.components[0].id);
-          next.magnitude = MAGNITUDE[change.type]?.value ?? 0;
-        }
-        return next;
-      }),
-    });
-  }
-  protected faultNumber(
-    index: number,
-    key: 'atSecond' | 'durationSeconds' | 'magnitude',
-    field: HTMLInputElement,
-  ): void {
-    if (field.validity.valid && field.value) {
-      this.changeFault(index, { [key]: field.valueAsNumber });
-    }
-  }
-  protected removeFault(index: number): void {
-    this.set({ faults: this.config().faults.filter((_, i) => i !== index) });
-  }
 
   protected start(): void {
-    this.subscription?.unsubscribe();
-    const config = this.config();
-    this.player.reset(config.durationSeconds);
-    this.execution.set(null);
     this.compared.set(null);
-    this.running.set(true);
-    const name =
-      this.name().trim() ||
-      `${this.i18n.t('simulation.default')} ${this.i18n.date(new Date().toISOString())}`;
-    let frames: Frame[] = [];
-    let events: SimulationEvent[] = [];
-    // Frames arrive much faster than they are played: they are appended in batches.
-    const flush = () => {
-      if (frames.length) {
-        const [newFrames, newEvents] = [frames, events];
-        frames = [];
-        events = [];
-        this.player.frames.update((f) => f.concat(newFrames));
-        this.player.events.update((e) => e.concat(newEvents));
-      }
-    };
-    const batch = setInterval(flush, 60);
-    const finish = () => {
-      clearInterval(batch);
-      flush();
-      this.running.set(false);
-      this.history.retry();
-    };
-    this.subscription = this.api
-      .simulate(this.projectId(), name, config, this.scenario()?.id ?? null)
-      .subscribe({
-        next: ({ name: type, data }) => {
-          if (type === 'frame') {
-            const message = data as { frame: Frame; events: SimulationEvent[] };
-            frames.push(message.frame);
-            events.push(...message.events);
-          } else {
-            this.execution.set(data as Simulation);
-            if (type === 'started') {
-              this.player.play();
-            }
-          }
-        },
-        error: (error) => {
-          finish();
-          this.notifier.failure(error);
-        },
-        complete: finish,
-      });
+    this.simulation.start(
+      this.projectId(),
+      this.name(),
+      this.config(),
+      this.scenario()?.id ?? null,
+      () => this.history.retry(),
+    );
   }
-
-  /** Stops the calculation when it is still running, and the playback in any case. */
   protected cancel(): void {
-    const execution = this.execution();
-    if (this.running() && execution) {
-      this.api
-        .cancelSimulation(this.projectId(), execution.id)
-        .subscribe({ error: this.notifier.failure });
-    }
-    this.player.pause();
+    this.simulation.cancel(this.projectId());
   }
-
   protected open(id: string): void {
-    this.api.simulation(this.projectId(), id).subscribe({
-      next: (s) => {
-        this.execution.set(s);
-        this.config.set(s.config);
-        this.player.reset(s.config.durationSeconds);
-        this.player.frames.set(s.frames ?? []);
-        this.player.second.set(s.config.durationSeconds);
-        this.api
-          .simulationEvents(this.projectId(), id)
-          .subscribe({ next: (e) => this.player.events.set(e), error: this.notifier.failure });
-      },
-      error: this.notifier.failure,
-    });
+    this.simulation.open(this.projectId(), id, (s) => this.config.set(s.config));
   }
   protected compare(id: string): void {
     if (!id) {
@@ -318,24 +204,8 @@ export class SimulationPage {
     });
   }
 
-  protected nameOf(id: string | null): string {
-    return id ? (this.names().get(id) ?? this.i18n.t('analysis.removed')) : '';
-  }
   protected describe(e: SimulationEvent): string {
-    const edge = e.connectionId
-      ? this.architecture.data()?.connections.find((c) => c.id === e.connectionId)
-      : undefined;
-    const subject = edge
-      ? `${this.nameOf(edge.sourceId)} → ${this.nameOf(edge.targetId)}`
-      : this.nameOf(e.componentId);
-    const change = e.to
-      ? `: ${e.from ? `${this.i18n.label(e.from)} → ` : ''}${this.i18n.label(e.to)}`
-      : '';
-    const detail =
-      e.type === 'FAULT_STARTED' || e.type === 'FAULT_ENDED'
-        ? `: ${this.i18n.label(e.detail)}`
-        : '';
-    return `${this.i18n.label(e.type)}${detail}${subject ? ` — ${subject}` : ''}${change}`;
+    return describeEvent(this.i18n, this.architecture.data()!, e);
   }
 
   protected readonly marks = computed<Record<string, NodeMark>>(() => {

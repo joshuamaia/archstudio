@@ -144,6 +144,23 @@ export interface Dashboard {
     createdAt: string;
   }[];
   evolution: { day: string; averageScore: number; analyses: number }[];
+  governance: {
+    projects: number;
+    resilience: number | null;
+    governance: number | null;
+    drift: number | null;
+    openAlerts: number;
+    pendingReviews: number;
+    attention: {
+      projectId: Uuid;
+      name: string;
+      resilience: number | null;
+      governance: number | null;
+      drift: number;
+      openAlerts: number;
+      pendingReviews: number;
+    }[];
+  };
 }
 
 export interface PropertyDefinition {
@@ -463,6 +480,11 @@ export const FAULT_TYPES = [
   'CACHE_DOWN',
   'CIRCUIT_OPEN',
   'RECOVER',
+  'CONNECTION_TIMEOUT',
+  'NETWORK_PARTITION',
+  'ZONE_DOWN',
+  'REGION_DOWN',
+  'PROCESSING_FAILURE',
 ] as const;
 export type FaultType = (typeof FAULT_TYPES)[number];
 export interface Fault {
@@ -471,6 +493,9 @@ export interface Fault {
   atSecond: number;
   durationSeconds: number;
   magnitude: number;
+  connectionId?: Uuid | null;
+  /** Name of a zone or region. */
+  location?: string | null;
 }
 export interface SimulationConfig {
   durationSeconds: number;
@@ -482,7 +507,18 @@ export interface SimulationConfig {
   circuitBreakersEnabled: boolean;
   fallbacksEnabled: boolean;
   faults: Fault[];
+  /** Mechanisms only act when the diagram declares them. Older simulations did not have this. */
+  explicitPatterns?: boolean;
 }
+/** From the least to the most serious. */
+export const IMPACT_LEVELS = [
+  'OPERATIONAL',
+  'UNDETERMINED',
+  'DEGRADED',
+  'HIGH_RISK',
+  'UNAVAILABLE',
+] as const;
+export type ImpactLevel = (typeof IMPACT_LEVELS)[number];
 export interface NodeFrame {
   state: ComponentState;
   rps: number;
@@ -491,6 +527,7 @@ export interface NodeFrame {
   latencyMs: number;
   backlog: number;
   replicas: number;
+  level?: ImpactLevel | null;
 }
 export interface Frame {
   second: number;
@@ -528,6 +565,10 @@ export interface SimulationSummary {
   mostLoadedComponentId: Uuid | null;
   peakUtilization: number | null;
   worstStates: Record<Uuid, ComponentState>;
+  worstLevels?: Record<Uuid, ImpactLevel> | null;
+  deadLettered?: number | null;
+  duplicates?: number | null;
+  rejectedRequests?: number | null;
   processedEvents: number;
   truncatedEvents: number;
 }
@@ -593,7 +634,128 @@ export interface VersionComparison {
   introducedRules: string[];
 }
 
+// Resilience
+export const PATTERNS = [
+  'CIRCUIT_BREAKER',
+  'RETRY',
+  'TIMEOUT',
+  'BULKHEAD',
+  'FALLBACK',
+  'DEAD_LETTER_QUEUE',
+  'RATE_LIMITING',
+  'LOAD_BALANCING',
+  'REPLICATION',
+  'FAILOVER',
+  'CACHE',
+  'IDEMPOTENCY',
+  'HEALTH_CHECK',
+  'AUTOSCALING',
+  'BACKPRESSURE',
+] as const;
+export type Pattern = (typeof PATTERNS)[number];
+export interface PatternInfo {
+  pattern: Pattern;
+  scope: 'COMPONENT' | 'CONNECTION';
+  defaults: Properties;
+}
+export interface Policy {
+  pattern: Pattern;
+  targetId: Uuid;
+  enabled: boolean;
+  parameters: Properties;
+}
+export type Concern =
+  | 'SINGLE_POINT_OF_FAILURE'
+  | 'IN_CYCLE'
+  | 'EXCESSIVE_COUPLING'
+  | 'NO_REDUNDANCY'
+  | 'CONCENTRATION'
+  | 'MISSING_RECOVERY';
+export interface ComponentDependencies {
+  componentId: Uuid;
+  dependencies: Uuid[];
+  dependents: Uuid[];
+  transitiveDependencies: Uuid[];
+  transitiveDependents: Uuid[];
+  hardDependents: Uuid[];
+  synchronousIn: number;
+  synchronousOut: number;
+  asynchronousIn: number;
+  asynchronousOut: number;
+  instability: number | null;
+  redundant: boolean;
+  critical: boolean;
+  concerns: Concern[];
+  missing: string[];
+}
+export const INDICATORS = [
+  'resilience',
+  'faultTolerance',
+  'redundancy',
+  'recoveryReadiness',
+  'dependencyRisk',
+  'blastRadius',
+  'cascadingRisk',
+] as const;
+export type Indicator = (typeof INDICATORS)[number];
+export type Indicators = Record<Indicator | 'confidence', number>;
+export interface ResilienceOverview {
+  dependencies: {
+    components: ComponentDependencies[];
+    cycles: { componentIds: Uuid[]; synchronous: boolean }[];
+    chains: { componentIds: Uuid[]; hops: number }[];
+    cascades: { originId: Uuid; affectedIds: Uuid[]; share: number }[];
+    synchronousConnections: number;
+    asynchronousConnections: number;
+  };
+  indicators: Indicators;
+  policies: Policy[];
+  applicable: Record<Uuid, Pattern[]>;
+}
+export interface BlastRadius {
+  originIds: Uuid[];
+  originConnections: Uuid[];
+  directIds: Uuid[];
+  indirectIds: Uuid[];
+  impactedShare: number;
+  levels: Record<Uuid, ImpactLevel>;
+  firstImpact: Record<Uuid, number>;
+  flows: {
+    name: string;
+    derived: boolean;
+    level: ImpactLevel;
+    componentIds: Uuid[];
+    causes: Uuid[];
+  }[];
+  paths: Uuid[][];
+  protections: { pattern: Pattern; targetId: Uuid; acted: boolean }[];
+  risks: { type: string; componentIds: Uuid[]; value: number | null }[];
+  recommendations: { policy: Policy; reason: string; priority: number }[];
+  names: Record<Uuid, string>;
+}
+export interface Variant {
+  versionId: Uuid | null;
+  withoutMechanisms: boolean;
+  policies: Policy[];
+}
+export interface ImpactSide {
+  variant: Variant;
+  versionNumber: number | null;
+  summary: SimulationSummary;
+  impact: BlastRadius;
+  indicators: Indicators;
+}
+export interface ImpactComparison {
+  id: Uuid;
+  name: string;
+  config: SimulationConfig;
+  left: ImpactSide;
+  right: ImpactSide;
+  createdAt: string;
+}
+
 export const DECISION_STATUSES = [
+  'DRAFT',
   'PROPOSED',
   'ACCEPTED',
   'REJECTED',
@@ -611,6 +773,69 @@ export interface DecisionContent {
   positiveConsequences: string[];
   negativeConsequences: string[];
   tradeOffs: string;
+  assumptions: string[];
+  constraints: string[];
+  evidence: string[];
+  validationCriteria: string[];
+}
+export const LINK_TYPES = [
+  'CONNECTION',
+  'VERSION',
+  'BOUNDED_CONTEXT',
+  'ENVIRONMENT',
+  'TECHNOLOGY',
+  'PATTERN',
+  'BUSINESS_FLOW',
+] as const;
+export type LinkType = (typeof LINK_TYPES)[number];
+export interface DecisionLink {
+  type: LinkType;
+  targetId: Uuid | null;
+  value: string | null;
+}
+export const TRIGGER_TYPES = [
+  'INSTANCES',
+  'TECHNOLOGY_CHANGED',
+  'COMPONENT_REMOVED',
+  'DEPENDENCY_ADDED',
+  'PROTOCOL_CHANGED',
+  'COMMUNICATION_STYLE_CHANGED',
+  'DATABASE_CHANGED',
+  'SCALING_STRATEGY_CHANGED',
+  'SERVICE_ADDED',
+  'PROVIDER_CHANGED',
+  'REQUIREMENTS_CHANGED',
+  'NEW_SINGLE_POINT_OF_FAILURE',
+  'COUPLING',
+  'PROPERTY',
+  'INDICATOR',
+  'ASSUMPTION_EXPIRED',
+  'REVIEW_DATE',
+  'SIMULATION',
+] as const;
+export type TriggerType = (typeof TRIGGER_TYPES)[number];
+export const OPERATORS = ['GT', 'GTE', 'LT', 'LTE', 'EQ', 'NEQ'] as const;
+export type Operator = (typeof OPERATORS)[number];
+export interface ReviewTrigger {
+  id: Uuid | null;
+  type: TriggerType;
+  targetId: Uuid | null;
+  subject: string | null;
+  conditionId: Uuid | null;
+  operator: Operator | null;
+  value: string | null;
+  severity: Severity;
+  strict: boolean;
+  note: string;
+}
+export type ReviewState = 'UP_TO_DATE' | 'REVIEW_REQUIRED' | 'UNDER_REVIEW' | 'POTENTIAL_CONFLICT';
+export interface DecisionGovernance {
+  owners: string[];
+  decidedOn: string | null;
+  lastReviewedOn: string | null;
+  links: DecisionLink[];
+  triggers: ReviewTrigger[];
+  supersededById: Uuid | null;
 }
 export interface Decision {
   id: Uuid;
@@ -625,8 +850,16 @@ export interface Decision {
   createdAt: string;
   updatedAt: string;
   revision: number;
+  governance: DecisionGovernance;
+  reviewState: ReviewState;
 }
 export type DecisionInput = DecisionContent & {
+  owners: string[];
+  decidedOn: string | null;
+  lastReviewedOn: string | null;
+  links: DecisionLink[];
+  triggers: ReviewTrigger[];
+  changeReason: string;
   title: string;
   status: DecisionStatus;
   componentIds: Uuid[];
@@ -641,7 +874,160 @@ export interface DecisionRevision {
   status: DecisionStatus;
   content: DecisionContent;
   createdAt: string;
+  governance: DecisionGovernance | null;
+  changeReason: string | null;
 }
+
+// Governance
+export interface Evidence {
+  expected: string | null;
+  observed: string | null;
+  componentIds: Uuid[];
+  connectionIds: Uuid[];
+  names: Record<Uuid, string>;
+  simulationId: Uuid | null;
+  simulationName: string | null;
+  referenceVersion: number | null;
+}
+export type Classification = 'INCOMPATIBLE' | 'NEEDS_EVALUATION';
+export const RESOLUTIONS = [
+  'DECISION_CONFIRMED',
+  'DECISION_UPDATED',
+  'DECISION_REPLACED',
+  'ARCHITECTURE_FIXED',
+  'RISK_ACCEPTED',
+  'FALSE_POSITIVE',
+] as const;
+export type Resolution = (typeof RESOLUTIONS)[number];
+export interface ReviewAlert {
+  id: Uuid;
+  decisionId: Uuid;
+  triggerId: Uuid | null;
+  triggerType: TriggerType;
+  source: string;
+  severity: Severity;
+  classification: Classification;
+  status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED' | 'DISMISSED' | 'CLEARED';
+  evidence: Evidence;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  closedAt: string | null;
+  resolution: Resolution | null;
+  note: string;
+}
+export interface GovernanceMetrics {
+  decisions: number;
+  byStatus: Partial<Record<DecisionStatus, number>>;
+  pendingReview: number;
+  potentialConflicts: number;
+  documentationCoverage: number;
+  criticalCoverage: number | null;
+  criticalWithoutDecision: Uuid[];
+  alertsBySeverity: Partial<Record<Severity, number>>;
+  driftScore: number;
+  governanceScore: number | null;
+  resilience: Indicators | null;
+}
+export interface GovernancePanel {
+  metrics: GovernanceMetrics;
+  alerts: ReviewAlert[];
+  history: {
+    id: Uuid;
+    versionNumber: number;
+    source: string;
+    metrics: GovernanceMetrics;
+    createdAt: string;
+  }[];
+}
+export interface Hit {
+  triggerId: Uuid | null;
+  type: TriggerType;
+  severity: Severity;
+  classification: Classification;
+  evidence: Evidence;
+}
+export interface DriftReport {
+  referenceVersionId: Uuid | null;
+  referenceVersion: number | null;
+  diff: VersionComparison['diff'];
+  score: number;
+  decisions: {
+    decisionId: Uuid;
+    number: number;
+    title: string;
+    changedIds: Uuid[];
+    hits: Hit[];
+  }[];
+  changesWithoutDecision: Uuid[];
+  names: Record<Uuid, string>;
+}
+export interface MatrixRow {
+  decision: Decision;
+  referenceVersion: number | null;
+  componentIds: Uuid[];
+  connectionIds: Uuid[];
+  risks: { ruleId: string; name: string; severity: Severity }[];
+  alerts: ReviewAlert[];
+  gaps: string[];
+}
+export interface MatrixComponent {
+  componentId: Uuid;
+  name: string;
+  type: string;
+  technology: string | null;
+  criticality: string | null;
+  critical: boolean;
+  decisionIds: Uuid[];
+}
+export interface DecisionConflict {
+  firstId: Uuid;
+  secondId: Uuid;
+  componentId: Uuid;
+  type: TriggerType;
+  subject: string | null;
+  firstRule: string;
+  secondRule: string;
+}
+export interface TraceMatrix {
+  decisions: MatrixRow[];
+  components: MatrixComponent[];
+  conflicts: DecisionConflict[];
+}
+export interface GovernanceEvent {
+  id: Uuid;
+  decisionId: Uuid;
+  alertId: Uuid | null;
+  type: string;
+  note: string;
+  createdAt: string;
+}
+export interface DecisionEvidence {
+  id: Uuid;
+  decisionId: Uuid;
+  simulationId: Uuid;
+  outcome: 'CONFIRMED' | 'VIOLATED' | 'INCONCLUSIVE';
+  evidence: Evidence;
+  createdAt: string;
+}
+export interface DemoScenario {
+  id: string;
+  name: string;
+  description: string;
+  hint: string;
+}
+/** Stored results that a question to the advisor is about. */
+export interface AdvisorFocus {
+  simulationId?: Uuid | null;
+  comparisonId?: Uuid | null;
+  decisionId?: Uuid | null;
+  governance?: boolean;
+}
+export interface TriggerDraft {
+  triggers: ReviewTrigger[];
+  discarded: number;
+  model: string;
+}
+
 export interface DecisionDraft {
   title: string;
   content: DecisionContent;

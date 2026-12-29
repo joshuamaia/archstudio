@@ -87,6 +87,38 @@ class AdvisorIT extends IntegrationTest {
     }
 
     @Test
+    void resultsInFocusAreSentWithTheirOrigin() {
+        String project = "/projects/" + ok("POST", "/demo-scenarios/integrated-governance", null).get("projectId").asString();
+        String simulation = get(project + "/simulations").get(0).get("id").asString();
+        String decision = get(project + "/decisions").get(0).get("id").asString();
+        var events = stream(project + "/advisor", Map.of("question", "Explain", "focus",
+                Map.of("simulationId", simulation, "decisionId", decision, "governance", true)));
+        assertThat(events.getLast().name()).isEqualTo("completed");
+        assertThat(OLLAMA.requests.getLast()).contains("RESULT IN FOCUS (simulation)", "DECISION IN FOCUS (recorded)",
+                "ALERTS OF THE DECISION IN FOCUS (deterministic)", "EVIDENCE ABOUT THE DECISION IN FOCUS (simulation)",
+                "failure started at: Notifications");
+        assertThat(stream(project + "/advisor", Map.of("question", "Explain", "focus", Map.of("simulationId", decision)))
+                .getLast().name()).isEqualTo("error");
+    }
+
+    @Test
+    void suggestedTriggersAreValidatedAndNotStored() {
+        String project = "/projects/" + ok("POST", "/demo-scenarios/integrated-governance", null).get("projectId").asString();
+        String decision = get(project + "/decisions").get(0).get("id").asString();
+        long before = get(project + "/decisions/" + decision).get("revision").asLong();
+        OLLAMA.tokens = List.of("""
+                {"triggers":[{"type":"INSTANCES","component":"C1","operator":"LT","value":"2","severity":"HIGH","reason":"r"},""", """
+                {"type":"SIMULATION","component":"C1","failingComponent":"C2","severity":"HIGH","reason":"r"},""", """
+                {"type":"INSTANCES","component":"C99","operator":"LT","value":"2","severity":"HIGH","reason":"unknown component"},""", """
+                {"type":"COUPLING","severity":"LOW","reason":"no operator"}]}""");
+        JsonNode draft = stream(project + "/advisor/trigger-draft/" + decision, Map.of()).getLast().data();
+        assertThat(draft.get("triggers").size()).isEqualTo(2);
+        assertThat(draft.get("discarded").asInt()).isEqualTo(2);
+        assertThat(draft.at("/triggers/0/strict").asBoolean()).isFalse();
+        assertThat(get(project + "/decisions/" + decision).get("revision").asLong()).isEqualTo(before);
+    }
+
+    @Test
     void onlyOneInferenceRunsAtATime() throws Exception {
         String project = createProject("Busy", "modular-monolith");
         OLLAMA.tokens = Collections.nCopies(20, "x");

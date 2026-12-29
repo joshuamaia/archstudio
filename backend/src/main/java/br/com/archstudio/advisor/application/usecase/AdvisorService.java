@@ -72,7 +72,7 @@ class AdvisorService implements AdviseArchitecture {
     }
 
     @Override
-    public Answer ask(UUID projectId, UUID conversationId, String question, AnswerListener listener) {
+    public Answer ask(UUID projectId, UUID conversationId, String question, Focus focus, AnswerListener listener) {
         AdvisorOptions options = requireEnabled();
         projects.get(projectId);
         Conversation conversation = conversationId == null ? null : conversation(projectId, conversationId);
@@ -85,7 +85,7 @@ class AdvisorService implements AdviseArchitecture {
                 .map(m -> new Turn(m.user(), shorten(m.content()))).toList());
         turns.add(new Turn(true, question));
         int historyCharacters = turns.stream().mapToInt(t -> t.text().length()).sum();
-        AdvisorContext context = contexts.assemble(projectId, question, budget(options, historyCharacters));
+        AdvisorContext context = contexts.assemble(projectId, question, focus, budget(options, historyCharacters));
 
         return exclusively(() -> {
             Conversation target = conversation != null ? conversation
@@ -120,7 +120,8 @@ class AdvisorService implements AdviseArchitecture {
     @Override
     public DecisionDraft suggestDecision(UUID projectId, String topic, AnswerListener listener) {
         AdvisorOptions options = requireEnabled();
-        AdvisorContext context = contexts.assemble(projectId, topic, budget(options, topic.length()));
+        AdvisorContext context = contexts.assemble(projectId, topic, new Focus(null, null, null, true),
+                budget(options, topic.length()));
         return exclusively(() -> {
             listener.started(null, context.references(), context.truncated());
             String request = """
@@ -130,6 +131,25 @@ class AdvisorService implements AdviseArchitecture {
                     List.of(new Turn(true, request))), options, DraftParser.SCHEMA, listener::token, listener::cancelled);
             String resolved = ReferenceResolver.resolve(completion.text(), context.references()).text().replace("**", "");
             return drafts.parse(resolved, options.model());
+        });
+    }
+
+    @Override
+    public TriggerDraft suggestTriggers(UUID projectId, UUID decisionId, AnswerListener listener) {
+        AdvisorOptions options = requireEnabled();
+        String request = """
+                Suggest review triggers for the decision under DECISION IN FOCUS: conditions that, when true, mean that an \
+                assumption stopped holding and a person should look at the decision again. Answer only with the JSON object.
+                Use component codes such as C1 in "component", without a name. "failingComponent" is only for SIMULATION: \
+                "component" must keep working while "failingComponent" is down. INSTANCES, COUPLING and INDICATOR need \
+                "operator" and a numeric "value". INDICATOR also needs "indicator". Do not repeat triggers that the decision already has.""";
+        AdvisorContext context = contexts.assemble(projectId, "", new Focus(null, null, decisionId, false),
+                budget(options, request.length()));
+        return exclusively(() -> {
+            listener.started(null, context.references(), context.truncated());
+            Completion completion = generate(new ArchitectureAdvisorPort.Conversation(system(context),
+                    List.of(new Turn(true, request))), options, DraftParser.TRIGGER_SCHEMA, listener::token, listener::cancelled);
+            return drafts.parseTriggers(completion.text(), context.ids(), options.model());
         });
     }
 
@@ -191,6 +211,9 @@ class AdvisorService implements AdviseArchitecture {
                 5. You cannot change the architecture. Present suggestions for a person to evaluate.
                 6. When the question asks for advice, cover: analysis, recommendations with justification, alternatives, \
                 trade-offs, risks and limitations. Be concise.
+                7. Section titles say where each fact comes from: DETERMINISTIC (calculated by rules), SIMULATION (virtual run) \
+                or RECORDED (written by people). Name the origin when you use a fact, and call your own opinions suggestions.
+                8. Never say that a decision is approved, rejected or invalid. You may recommend that people review it.
 
                 <architecture_data>
                 %s

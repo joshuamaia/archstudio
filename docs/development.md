@@ -25,7 +25,9 @@ On Windows without Git Bash use `mvnw.cmd`.
 | Java format | `node scripts/check-java-format.mjs` | |
 | Images | `sh scripts/scan-images.sh` | images built |
 
-`scripts/e2e.sh` runs the browser in a container, as in CI. `npm run e2e` runs it on the host after `npx playwright install chromium`. Each test creates its own project and deletes it.
+`scripts/e2e.sh` runs the browser in a container, as in CI. Names after it choose the suites, so that independent ones can run at the same time: `sh scripts/e2e.sh evolution`. `npm run e2e` runs it on the host after `npx playwright install chromium`. Each test creates its own project and deletes it.
+
+If the build fails with "error reading" inside `target`, an editor is compiling the same folder. Close it, or build a copy of `backend`.
 
 The build fails below 80% of lines in domain rules and use cases.
 
@@ -63,7 +65,12 @@ export MAVEN_OPTS="-Djavax.net.ssl.trustStoreType=Windows-ROOT -Djavax.net.ssl.t
 3. Test one model that breaks it and one that does not.
 4. Update the reference: `node scripts/generate-reference.mjs`.
 
-Component types and templates are only data: `components.yaml`, `templates.yaml` and `antipatterns.yaml`.
+Component types, templates and demonstrations are only data: `components.yaml`, `templates.yaml`, `antipatterns.yaml` and `scenarios.yaml`. A demonstration also has decisions, triggers, versions and simulations, and is created through the same use cases as any project.
+
+## Add a mechanism or a trigger
+
+- **Mechanism:** a value of `ResiliencePattern` with its properties, the rule in `SimulationEngine`, its criterion in `BlastRadiusCalculator.acted`, and the texts in both dictionaries.
+- **Trigger:** a value of `ReviewTrigger.Type`, its evaluation in `TriggerEvaluator`, and the texts. Then describe both in [resilience](resilience/README.md) or [governance](governance/README.md).
 
 ## Generated files
 

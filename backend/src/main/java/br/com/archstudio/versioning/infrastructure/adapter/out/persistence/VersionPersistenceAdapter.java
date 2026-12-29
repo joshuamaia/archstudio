@@ -96,6 +96,12 @@ class VersionPersistenceAdapter implements VersionRepository {
     }
 
     @Override
+    public Optional<StoredSnapshot> snapshot(UUID projectId, UUID snapshotId) {
+        return Optional.ofNullable(em.find(SnapshotEntity.class, snapshotId)).filter(e -> e.projectId.equals(projectId))
+                .map(e -> new StoredSnapshot(e.id, e.hash, e.model));
+    }
+
+    @Override
     public void insert(ArchitectureVersion version) {
         em.persist(mapper.toEntity(version));
         em.flush();

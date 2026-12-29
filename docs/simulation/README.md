@@ -1,5 +1,7 @@
 # Simulation engine
 
+The [resilience studio](../resilience/README.md) uses this engine to show blast radius and to compare designs.
+
 The simulator answers "if this fails, what happens to the rest?" with a model, not with traffic. It never sends a request to a real system.
 
 ## How it works
@@ -40,18 +42,41 @@ A component without a capacity never saturates, unless the scenario gives a defa
 | Unavailable | Stopped, or errors ≥ 90% because of its dependencies |
 | Recovering | Restarted, with half of the capacity |
 
+The [impact levels](../resilience/README.md#impact-levels) of the resilience studio summarise these states and add *undetermined*, for when information is missing.
+
 ## Events that can be injected
 
-Traffic growth and spikes, component stopped, higher latency, CPU or memory saturation, message accumulation, loss of consumers, loss of instances, more instances, cache stopped, circuit breaker opened, and recovery.
+Traffic growth and spikes, component stopped, higher latency, CPU or memory saturation, message accumulation, loss of consumers, loss of instances, more instances, cache stopped, circuit breaker opened, network partition, connections that time out, consumers that fail to process, zone or region unavailable, and recovery.
+
+A partition cuts connections without stopping components: callers wait for their timeout. A zone takes the instances placed in it, so a component spread over three zones loses a third of them.
 
 ## Assumptions
 
 - A circuit breaker opens after 3 consecutive seconds with 50% of errors or latency above the timeout. After 10 seconds it lets 10% of the calls through, and closes if they succeed.
 - Recovery takes 3 s with several zones, 5 s with failover, 15 s with restart, 120 s from a backup and 30 s when not informed.
 - A cache that stops sends all reads to the database and does not break the caller.
+- A producer without retry loses the messages it sends while the broker is unreachable. A retry of a call that may already have been executed counts as a duplicate when the target is not idempotent.
 - Memory saturation reduces capacity gradually; from 90% the component crashes at the end.
 
-These numbers are reasonable for comparing designs. They are not measurements of any product.
+## Explicit mechanisms
+
+Scenarios of the resilience studio turn on stricter rules, in which a protection exists only if the diagram says so:
+
+| Mechanism | Rule |
+|---|---|
+| Timeout | Without one, a call to a target that does not answer waits 30 s |
+| Threads | Requests in progress = arrivals × latency (Little's law). A slow target can exhaust the threads of its caller; a bulkhead reserves a share, 25% by default |
+| Health check | Detects a failure in 3 s. Without it, failover takes 20 s and other recoveries 10 s more |
+| Autoscaling | Above 70% for 3 s, adds instances after 15 s, aiming at 60%, up to the maximum. It never removes them |
+| Load balancing | Turned off, only the capacity of one instance counts |
+| Rate limiting | The excess is refused, and what is accepted keeps its latency |
+| Backpressure | Latency grows at most 3 times instead of 20, and messages wait instead of being lost |
+| Retry backoff | Attempts are spread by 1 ÷ (1 + wait in seconds). Without jitter, half of that effect |
+| Cache of the caller | Answers the share of reads given by the hit ratio while the target is down |
+
+Other scenarios keep the previous behaviour, so saved results can still be reproduced.
+
+The numbers on this page are reasonable for comparing designs. They are not measurements of any product.
 
 ## Limits
 
@@ -60,6 +85,6 @@ These numbers are reasonable for comparing designs. They are not measurements of
 ## Limitations
 
 - Requests are flows, not individuals: there are averages but no percentiles.
-- There is one capacity per component. Threads, connections and garbage collection are not modelled.
+- There is one capacity per component. Threads are considered only with explicit mechanisms. Connection pools and garbage collection are not modelled.
 - Traffic is divided equally between entry points.
-- Network partitions and data consistency are not simulated.
+- Data consistency, split brain and leader election are not simulated.

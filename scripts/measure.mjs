@@ -75,8 +75,23 @@ try {
     await time(`Analysis and score, ${label}`, 60, () => api('POST', `/projects/${id}/analysis`));
     await time(`Capacity preview, ${label}`, 100, capacity);
     await time(`Simulation of 60 s with all frames, ${label}`, 30, simulate(60));
+    await time(`Dependencies and indicators, ${label}`, 60, () => api('GET', `/projects/${id}/resilience`));
+    const { components } = await api('GET', `/projects/${id}/architecture`);
+    const fault = { type: 'COMPONENT_DOWN', componentId: (components.find((c) => c.type === 'POSTGRESQL') ?? components.at(-1)).id, atSecond: 10, durationSeconds: 25, magnitude: 0 };
+    const config = { durationSeconds: 60, baseRps: 200, seed: 1, jitterPercent: 5, retriesEnabled: true, circuitBreakersEnabled: true, fallbacksEnabled: true, explicitPatterns: true, faults: [fault] };
+    const side = (withoutMechanisms) => ({ versionId: null, withoutMechanisms, policies: [] });
+    await time(`Comparison under the same failure, ${label}`, 20, () =>
+      api('POST', `/projects/${id}/resilience/comparisons`, { name: 'm', config, left: side(true), right: side(false) }));
+    await time(`Evaluation of the decisions, ${label}`, 30, () => api('POST', `/projects/${id}/governance/evaluations`));
+    await time(`Traceability matrix, ${label}`, 60, () => api('GET', `/projects/${id}/governance/matrix`));
     await time(`Simulation of 1800 s with all frames, ${label}`, 5, simulate(1800));
   };
+  for (let i = 0; i < 20; i++)
+    await api('POST', `/projects/${id}/decisions`, {
+      title: `Decision ${i}`, status: 'PROPOSED', decision: 'Measured', componentIds: [small.components[i % small.components.length].id],
+      relatedIds: [], alternatives: [], revision: 0, aiSuggested: false, links: [], owners: [],
+      triggers: [{ type: 'INSTANCES', operator: 'GT', value: '5', severity: 'LOW', strict: false, note: '' }],
+    });
   await suite(`${small.components.length} components`);
   const large = model(300);
   await api('PUT', `/projects/${id}/architecture`, { revision: small.revision, ...large });

@@ -55,6 +55,16 @@ export const routes: Routes = [
               import('./features/simulation/simulation').then((m) => m.SimulationPage),
           },
           {
+            path: 'resilience',
+            loadComponent: () =>
+              import('./features/resilience/resilience').then((m) => m.ResiliencePage),
+          },
+          {
+            path: 'governance',
+            loadComponent: () =>
+              import('./features/governance/governance').then((m) => m.GovernancePage),
+          },
+          {
             path: 'advisor',
             loadComponent: () => import('./features/advisor/advisor').then((m) => m.AdvisorPage),
           },

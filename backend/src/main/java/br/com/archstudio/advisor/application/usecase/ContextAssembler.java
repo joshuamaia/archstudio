@@ -1,5 +1,6 @@
 package br.com.archstudio.advisor.application.usecase;
 
+import br.com.archstudio.advisor.application.port.in.AdviseArchitecture.Focus;
 import br.com.archstudio.advisor.domain.model.AdvisorContext;
 import br.com.archstudio.advisor.domain.service.ContextBuilder;
 import br.com.archstudio.analysis.application.port.in.AnalyseArchitecture;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,10 +43,11 @@ class ContextAssembler {
     private final SimulateArchitecture simulations;
     private final PlanCapacity capacity;
     private final ManageDecisions decisions;
+    private final FocusDescriber focused;
 
     ContextAssembler(ManageProjects projects, ArchitectureSource source, AnalyseArchitecture analysis,
                      DescribeFindings findings, ScoreArchitecture scoring, SimulateArchitecture simulations,
-                     PlanCapacity capacity, ManageDecisions decisions) {
+                     PlanCapacity capacity, ManageDecisions decisions, FocusDescriber focused) {
         this.projects = projects;
         this.source = source;
         this.analysis = analysis;
@@ -53,10 +56,11 @@ class ContextAssembler {
         this.simulations = simulations;
         this.capacity = capacity;
         this.decisions = decisions;
+        this.focused = focused;
     }
 
     @Transactional(readOnly = true)
-    public AdvisorContext assemble(UUID projectId, String question, int maxCharacters) {
+    public AdvisorContext assemble(UUID projectId, String question, Focus focus, int maxCharacters) {
         Project project = projects.get(projectId);
         ArchitectureModel model = source.read(projectId, null);
         if (model.hasNoComponents()) {
@@ -67,6 +71,8 @@ class ContextAssembler {
         Map<String, List<String>> sections = new LinkedHashMap<>();
         sections.put("PROJECT", List.of("name: " + project.name(), "description: " + project.description(),
                 "requirements: " + (project.requirements().isBlank() ? "not informed" : project.requirements())));
+        Set<UUID> involved = problems.stream().flatMap(x -> x.componentIds().stream()).collect(Collectors.toCollection(HashSet::new));
+        focused.describe(projectId, focus, model, sections, involved);
         sections.put("RULE ENGINE FINDINGS (deterministic)", problems.stream().limit(MAX_FINDINGS).map(findings::describe)
                 .map(f -> "%s %s %s: %s".formatted(f.severity(), f.ruleId(), f.name(), f.message())).toList());
 
@@ -75,26 +81,25 @@ class ContextAssembler {
                 .formatted(score.overall(), score.coverage())));
         score.dimensions().stream().filter(d -> d.score() != null)
                 .forEach(d -> scores.add("%s %.1f".formatted(d.dimension(), d.score())));
-        sections.put("SCORE", scores);
+        sections.put("SCORE (deterministic)", scores);
 
-        capacity.list(projectId).stream().findFirst().ifPresent(plan -> sections.put("CAPACITY ESTIMATE (mathematical)",
+        capacity.list(projectId).stream().findFirst().ifPresent(plan -> sections.put("CAPACITY ESTIMATE (deterministic)",
                 List.of("plan '%s': %.1f req/s at entry, sustainable up to %s req/s, bottleneck %s".formatted(plan.name(),
                         plan.result().entryRps(), plan.result().maxSustainableRps(),
                         model.component(plan.result().bottleneckId() == null ? new UUID(0, 0) : plan.result().bottleneckId())
                                 .map(c -> c.name()).orElse("not identified")))));
         var recent = simulations.history(projectId, 3).stream().filter(s -> s.summary() != null).toList();
         if (!recent.isEmpty()) {
-            sections.put("SIMULATIONS (virtual)", recent.stream().map(s ->
+            sections.put("SIMULATIONS (simulation)", recent.stream().map(s ->
                     "'%s': availability %.2f%%, peak error %.0f%%, peak latency %.0f ms, %d components affected".formatted(
                             s.name(), s.summary().availability(), s.summary().peakErrorRate() * 100,
                             s.summary().peakLatencyMs(), s.summary().affectedComponents())).toList());
         }
         var adrs = decisions.search(projectId, null, null);
         if (!adrs.isEmpty()) {
-            sections.put("DECISIONS", adrs.stream().limit(8).map(d -> "ADR-%04d %s: %s. %s".formatted(d.number(), d.status(),
+            sections.put("DECISIONS (recorded)", adrs.stream().limit(8).map(d -> "ADR-%04d %s: %s. %s".formatted(d.number(), d.status(),
                     d.title(), d.content().decision())).toList());
         }
-        Set<UUID> involved = problems.stream().flatMap(f -> f.componentIds().stream()).collect(Collectors.toSet());
         return ContextBuilder.build(model, involved, question, sections, maxCharacters);
     }
 }

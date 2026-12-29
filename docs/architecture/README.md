@@ -15,12 +15,15 @@ Java 25 and Spring Boot 4.2. Each business capability is a package of `br.com.ar
 | `scoring` | Scores per quality dimension and their weights |
 | `capacity` | Queueing formulas, traffic propagation, storage and network growth |
 | `simulation` | Discrete-event simulation, scenarios, history, comparison |
+| `resilience` | Dependency analysis, mechanisms, blast radius, comparison of designs |
 | `cost` | Monthly cost, projection, comparison of estimates |
 | `versioning` | Immutable snapshots, comparison, restoration |
 | `decision` | Architecture decision records and their history |
+| `governance` | Review triggers, alerts, evidence, drift, traceability, indicators |
 | `advisor` | Optional local language model: context, conversations, drafts |
 | `exchange` | Import and export: JSON, Mermaid, PlantUML, Markdown, SVG |
 | `dashboard` | Read-only indicators, straight from SQL |
+| `demo` | Example projects and demonstrations, created through the use cases above |
 | `shared` | Architecture model, graph algorithms, errors, web filters, streaming |
 
 Inside a module:
@@ -43,6 +46,10 @@ infrastructure/  controllers, JPA adapters, HTTP clients, configuration
 ### Properties are optional and typed
 
 Each component type lists the properties it accepts, with kind, unit and range, in [components.yaml](../../backend/src/main/resources/library/components.yaml). A property that is not filled in is *unknown*, which is different from *no*. The analyser reports unknown values as missing information and the score shows how much of the model could be checked.
+
+### Mechanisms and decisions follow the model
+
+Circuit breakers, replicas or failover are properties, not a second configuration, so versions and export include them. Decisions are evaluated after the commit, in the background, with quick saves grouped: a problem in governance never prevents saving a diagram. See ADR [0011](../adr/0011-mechanisms-are-model-properties.md), [0012](../adr/0012-alerts-never-change-decisions.md) and [0013](../adr/0013-simulations-are-evidence.md).
 
 ### Concurrency
 
@@ -67,7 +74,7 @@ Texts are in two typed dictionaries, `en-US` and `pt-BR`; a key missing in one o
 
 ## Data
 
-22 tables, created by four Flyway migrations. Two choices are worth knowing:
+27 tables, created by five Flyway migrations. The fifth adds resilience and governance and keeps existing data; a test upgrades a filled database to prove it. Two choices are worth knowing:
 
 - **The diagram is relational** (`architecture_component`, `architecture_connection`), so that it can be queried and protected by foreign keys. Properties, which vary by type, are `jsonb`.
 - **Results point to a snapshot.** An analysis, score or simulation stores the identifier of an immutable copy of the model. Editing the diagram later never changes the meaning of an old result. Identical models share the same snapshot.

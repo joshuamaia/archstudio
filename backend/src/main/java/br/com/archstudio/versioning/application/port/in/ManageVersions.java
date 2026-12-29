@@ -15,6 +15,10 @@ public interface ManageVersions {
 
     ArchitectureVersion publish(UUID projectId, String name, String description);
 
+    /** Published inside the transaction that created the version (Observer). */
+    record VersionPublished(ArchitectureVersion version) {
+    }
+
     List<ArchitectureVersion> history(UUID projectId);
 
     ArchitectureVersion get(UUID projectId, UUID versionId);

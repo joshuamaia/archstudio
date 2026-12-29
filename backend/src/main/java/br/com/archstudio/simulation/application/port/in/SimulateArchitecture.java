@@ -36,6 +36,10 @@ public interface SimulateArchitecture {
 
     void deleteScenario(UUID projectId, UUID scenarioId);
 
+    /** Published after a simulation finishes and is stored (Observer). */
+    record SimulationCompleted(SimulationExecution execution, List<Event> events) {
+    }
+
     enum Status { RUNNING, COMPLETED, CANCELLED, FAILED }
 
     record RunSimulation(UUID projectId, UUID versionId, UUID scenarioId, String name, SimulationConfig config) {

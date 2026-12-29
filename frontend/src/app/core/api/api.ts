@@ -30,6 +30,9 @@ export class Api {
   private put<T>(path: string, body: unknown): Observable<T> {
     return this.http.put<T>(BASE + path, body);
   }
+  private text(path: string): Observable<string> {
+    return this.http.get(BASE + path, { responseType: 'text' });
+  }
   private delete(path: string): Observable<void> {
     return this.http.delete<void>(BASE + path);
   }
@@ -170,6 +173,74 @@ export class Api {
       responseType: 'text',
     });
 
+  supersedeDecision = (id: string, decision: string, replacementId: string, reason: string) =>
+    this.post<m.Decision>(`/projects/${id}/decisions/${decision}/supersede`, {
+      replacementId,
+      reason,
+    });
+
+  // Resilience
+  patterns = () => this.get<m.PatternInfo[]>('/resilience-patterns');
+  resilience = (id: string, versionId: string | null = null) =>
+    this.get<m.ResilienceOverview>(`/projects/${id}/resilience`, { versionId });
+  configurePolicies = (id: string, policies: m.Policy[], revision: number) =>
+    this.put<{ revision: number }>(`/projects/${id}/resilience/policies`, { policies, revision });
+  impact = (id: string, execution: string) =>
+    this.get<m.BlastRadius>(`/projects/${id}/resilience/impact/${execution}`);
+  impactReport = (id: string, execution: string) =>
+    this.text(`/projects/${id}/resilience/impact/${execution}/markdown`);
+  compareImpact = (
+    id: string,
+    name: string,
+    config: m.SimulationConfig,
+    left: m.Variant,
+    right: m.Variant,
+  ) =>
+    this.post<m.ImpactComparison>(`/projects/${id}/resilience/comparisons`, {
+      name,
+      config,
+      left,
+      right,
+    });
+  impactComparisons = (id: string) =>
+    this.get<m.ImpactComparison[]>(`/projects/${id}/resilience/comparisons`);
+  impactComparisonReport = (id: string, comparison: string) =>
+    this.text(`/projects/${id}/resilience/comparisons/${comparison}/markdown`);
+  deleteImpactComparison = (id: string, comparison: string) =>
+    this.delete(`/projects/${id}/resilience/comparisons/${comparison}`);
+
+  // Governance
+  governance = (id: string) => this.get<m.GovernancePanel>(`/projects/${id}/governance`);
+  evaluateGovernance = (id: string) =>
+    this.post<m.GovernanceMetrics>(`/projects/${id}/governance/evaluations`);
+  drift = (id: string, versionId: string | null = null) =>
+    this.get<m.DriftReport>(`/projects/${id}/governance/drift`, { versionId });
+  traceMatrix = (id: string) => this.get<m.TraceMatrix>(`/projects/${id}/governance/matrix`);
+  alerts = (id: string, decisionId: string | null = null, onlyOpen = false) =>
+    this.get<m.ReviewAlert[]>(`/projects/${id}/governance/alerts`, { decisionId, onlyOpen });
+  acknowledgeAlert = (id: string, alert: string) =>
+    this.post<m.ReviewAlert>(`/projects/${id}/governance/alerts/${alert}/acknowledge`);
+  closeAlert = (id: string, alert: string, resolution: m.Resolution, note: string) =>
+    this.post<m.ReviewAlert>(`/projects/${id}/governance/alerts/${alert}/close`, {
+      resolution,
+      note,
+    });
+  governanceEvents = (id: string, decisionId: string | null = null, limit = 100) =>
+    this.get<m.GovernanceEvent[]>(`/projects/${id}/governance/events`, { decisionId, limit });
+  startReview = (id: string, decision: string, note = '') =>
+    this.post<m.Decision>(`/projects/${id}/decisions/${decision}/review/start`, { note });
+  completeReview = (id: string, decision: string, resolution: m.Resolution, note: string) =>
+    this.post<m.Decision>(`/projects/${id}/decisions/${decision}/review/complete`, {
+      resolution,
+      note,
+    });
+  decisionEvidence = (id: string, decision: string) =>
+    this.get<m.DecisionEvidence[]>(`/projects/${id}/decisions/${decision}/evidence`);
+
+  // Demonstrations
+  demoScenarios = () => this.get<m.DemoScenario[]>('/demo-scenarios');
+  createDemo = (id: string) => this.post<{ projectId: string }>(`/demo-scenarios/${id}`);
+
   // Architecture as code
   export = (id: string, format: m.ExportFormat, versionId: string | null = null) =>
     this.http.get(`${BASE}/projects/${id}/export`, {
@@ -182,8 +253,19 @@ export class Api {
     });
 
   // AI advisor
-  ask = (id: string, question: string, conversationId: string | null): Observable<ServerEvent> =>
-    this.stream.post(`${BASE}/projects/${id}/advisor`, { question, conversationId });
+  ask = (
+    id: string,
+    question: string,
+    conversationId: string | null,
+    focus?: m.AdvisorFocus,
+  ): Observable<ServerEvent> =>
+    this.stream.post(`${BASE}/projects/${id}/advisor`, {
+      question,
+      conversationId,
+      ...(focus ? { focus: { governance: false, ...focus } } : {}),
+    });
+  suggestTriggers = (id: string, decision: string): Observable<ServerEvent> =>
+    this.stream.post(`${BASE}/projects/${id}/advisor/trigger-draft/${decision}`, {});
   draftDecision = (id: string, topic: string): Observable<ServerEvent> =>
     this.stream.post(`${BASE}/projects/${id}/advisor/decision-draft`, { topic });
   conversations = (id: string) =>

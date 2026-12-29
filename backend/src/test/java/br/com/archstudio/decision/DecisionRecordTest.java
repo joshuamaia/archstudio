@@ -2,6 +2,7 @@ package br.com.archstudio.decision;
 
 import br.com.archstudio.decision.domain.model.DecisionRecord;
 import br.com.archstudio.decision.domain.model.DecisionRecord.Content;
+import br.com.archstudio.decision.domain.model.DecisionRecord.Edition;
 import br.com.archstudio.decision.domain.model.DecisionStatus;
 import br.com.archstudio.shared.domain.exception.DomainException;
 import org.junit.jupiter.api.Test;
@@ -20,11 +21,12 @@ class DecisionRecordTest {
     }
 
     private static DecisionRecord proposal(boolean ai) {
-        return DecisionRecord.propose(UUID.randomUUID(), 1, " Use Kafka ", content(""), null, null, null, ai, Instant.EPOCH);
+        return DecisionRecord.propose(UUID.randomUUID(), 1,
+                new Edition(" Use Kafka ", DecisionStatus.PROPOSED, content(""), null, null, null, null), ai, Instant.EPOCH);
     }
 
     private static DecisionRecord change(DecisionRecord d, DecisionStatus status, String decision) {
-        return d.edit(d.title(), status, content(decision), List.of(), List.of(), null, 0, Instant.EPOCH);
+        return d.edit(new Edition(d.title(), status, content(decision), List.of(), List.of(), null, null), 0, Instant.EPOCH);
     }
 
     @Test
@@ -52,7 +54,7 @@ class DecisionRecordTest {
     @Test
     void cannotRelateToItself() {
         var d = proposal(false);
-        assertThatThrownBy(() -> d.edit("t", DecisionStatus.PROPOSED, d.content(), null, List.of(d.id()), null, 0, Instant.EPOCH))
+        assertThatThrownBy(() -> d.edit(new Edition("t", DecisionStatus.PROPOSED, d.content(), null, List.of(d.id()), null, null), 0, Instant.EPOCH))
                 .isInstanceOf(DomainException.class);
     }
 }

@@ -20,6 +20,7 @@ import br.com.archstudio.versioning.application.port.in.ManageVersions;
 import br.com.archstudio.versioning.application.port.out.VersionRepository;
 import br.com.archstudio.versioning.domain.model.ArchitectureVersion;
 import br.com.archstudio.versioning.domain.service.ModelComparator;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,11 +51,12 @@ class VersioningService implements ManageVersions {
     private final ScoreArchitecture scoring;
     private final PlanCapacity capacity;
     private final EstimateCosts costs;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     VersioningService(VersionRepository versions, SnapshotService snapshots, DesignArchitecture designer,
                       ManageProjects projects, AnalyseArchitecture analysis, ScoreArchitecture scoring,
-                      PlanCapacity capacity, EstimateCosts costs, Clock clock) {
+                      PlanCapacity capacity, EstimateCosts costs, ApplicationEventPublisher events, Clock clock) {
         this.versions = versions;
         this.snapshots = snapshots;
         this.designer = designer;
@@ -63,6 +65,7 @@ class VersioningService implements ManageVersions {
         this.scoring = scoring;
         this.capacity = capacity;
         this.costs = costs;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -81,6 +84,7 @@ class VersioningService implements ManageVersions {
                 description == null ? "" : description, snapshot.id(), restoredFrom,
                 snapshot.model().components().size(), clock.instant());
         versions.insert(version);
+        events.publishEvent(new VersionPublished(version));
         return version;
     }
 

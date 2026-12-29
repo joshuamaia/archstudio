@@ -10,3 +10,6 @@
 8. [Deterministic engine](0008-deterministic-engine.md)
 9. [Local execution](0009-local-execution.md)
 10. [Optional AI](0010-optional-ai.md)
+11. [Mechanisms are properties of the model](0011-mechanisms-are-model-properties.md)
+12. [Alerts never change decisions](0012-alerts-never-change-decisions.md)
+13. [Simulations are evidence, not proof](0013-simulations-are-evidence.md)

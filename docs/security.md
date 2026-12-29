@@ -12,6 +12,7 @@ ArchStudio is made for **one person on one computer**. There is no login. Whoeve
 | SQL injection | Bound parameters everywhere |
 | Server-side request forgery | The only outgoing address is Ollama's, and it comes from the server configuration |
 | Oversized input | 2 MB per request, 300 components, 1000 connections, limits on text, history and concurrent tasks |
+| Formulas in exported CSV | Cells that a spreadsheet would execute are neutralised |
 | Malicious import | JSON Schema, then the same validation as the designer. YAML and XML are not accepted |
 | Secrets in diagrams | Properties are a closed list. Names such as `password` or `token` are refused |
 | Escape from a container | Non-root users for nginx and Java, read-only file systems, no Linux capabilities, no privilege escalation, limits for memory and CPU |
@@ -34,8 +35,8 @@ Changing the port binding is not enough. You would need at least:
 
 ## Checks
 
-- `npm audit` on what reaches the browser: no known vulnerability on 2026-12-28. Development tools have open advisories: `@angular/build` brings `css-what` and `domutils`, used to inline critical CSS from our own pages, a step that is turned off here. The fix requires Angular 22.
-- Trivy on both images: no high or critical vulnerability with a fix available on 2026-12-28.
+- `npm audit` on what reaches the browser: no known vulnerability on 2026-12-29. Development tools have open advisories: `@angular/build` brings `css-what` and `domutils`, used to inline critical CSS from our own pages, a step that is turned off here. The fix requires Angular 22.
+- Trivy on both images: no high or critical vulnerability with a fix available on 2026-12-29.
 
 ```bash
 sh scripts/scan-images.sh

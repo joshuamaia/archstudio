@@ -77,7 +77,7 @@ import { ProjectContext } from './project-context';
         display: inline-flex;
         align-items: center;
         gap: 0.4rem;
-        padding: 0.6rem 0.65rem;
+        padding: 0.6rem 0.5rem;
         color: var(--ink-2);
         font-size: 0.875rem;
         font-weight: 550;
@@ -112,10 +112,12 @@ export class ProjectShell {
     { path: 'analysis', icon: 'pi-search', label: 'tab.analysis' },
     { path: 'score', icon: 'pi-gauge', label: 'tab.score' },
     { path: 'simulation', icon: 'pi-play-circle', label: 'tab.simulation' },
+    { path: 'resilience', icon: 'pi-shield', label: 'tab.resilience' },
     { path: 'capacity', icon: 'pi-chart-bar', label: 'tab.capacity' },
     { path: 'costs', icon: 'pi-wallet', label: 'tab.costs' },
     { path: 'versions', icon: 'pi-history', label: 'tab.versions' },
     { path: 'decisions', icon: 'pi-book', label: 'tab.decisions' },
+    { path: 'governance', icon: 'pi-verified', label: 'tab.governance' },
     { path: 'advisor', icon: 'pi-comments', label: 'tab.advisor' },
     { path: 'code', icon: 'pi-code', label: 'tab.code' },
   ];

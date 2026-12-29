@@ -14,6 +14,7 @@ import br.com.archstudio.shared.domain.model.ArchitectureModel;
 import br.com.archstudio.shared.domain.model.ComponentNode;
 import br.com.archstudio.shared.domain.model.ConnectionEdge;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,14 +35,16 @@ class DesignerService implements DesignArchitecture, ProjectWorkspace {
     private final ArchitectureValidator validator;
     /** Lazy: the project module calls this service through {@link ProjectWorkspace}. */
     private final ObjectProvider<ManageProjects> projects;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     DesignerService(WorkspaceRepository workspaces, BrowseCatalog catalog, ArchitectureValidator validator,
-                    ObjectProvider<ManageProjects> projects, Clock clock) {
+                    ObjectProvider<ManageProjects> projects, ApplicationEventPublisher events, Clock clock) {
         this.workspaces = workspaces;
         this.catalog = catalog;
         this.validator = validator;
         this.projects = projects;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -128,7 +131,9 @@ class DesignerService implements DesignArchitecture, ProjectWorkspace {
     /** The project is locked before its workspace, in the same order as a deletion, so that both never deadlock. */
     private Workspace change(UUID projectId, ArchitectureModel model, Long revision) {
         projects.getObject().touch(projectId);
-        return store(projectId, model, revision);
+        Workspace saved = store(projectId, model, revision);
+        events.publishEvent(new ArchitectureSaved(projectId));
+        return saved;
     }
 
     private static <T> List<T> put(List<T> source, T item, Function<T, UUID> id) {

@@ -32,6 +32,11 @@ public record Project(UUID id, String name, String description, String category,
                 currentVersion, templateId, createdAt, now, expectedRevision);
     }
 
+    /** Stable fingerprint used to notice that the requirements changed after a decision. */
+    public String requirementsHash() {
+        return UUID.nameUUIDFromBytes(requirements.strip().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
+
     public Project duplicate(String newName, Instant now) {
         return create(newName, description, category, tags, requirements, templateId, now);
     }

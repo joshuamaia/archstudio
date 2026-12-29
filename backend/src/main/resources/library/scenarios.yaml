@@ -1,0 +1,276 @@
+# Demonstration projects. Everything is fictitious. They are created on demand, through the same use cases as any project.
+# components: key: [TYPE, name, {properties}]   connections: [source, target, PROTOCOL, {properties}]
+# decisions and simulations refer to components by key. Dates accept +Nd (days from today).
+defaults:
+  weak: &weak {replicas: 1, capacityRps: 200, latencyMs: 25}
+  strong: &strong {replicas: 3, capacityRps: 200, latencyMs: 25, healthCheck: true, recoveryStrategy: MULTI_ZONE, autoscaling: true, maxReplicas: 6, loadBalancing: true, zone: "zone-a, zone-b, zone-c", region: region-1, idempotent: true}
+  store: &store {replicas: 1, capacityRps: 900, latencyMs: 6, technology: PostgreSQL}
+  safeStore: &safeStore {replicas: 2, capacityRps: 1500, latencyMs: 6, technology: PostgreSQL, healthCheck: true, recoveryStrategy: FAILOVER, backup: true, zone: "zone-a, zone-b", region: region-1, criticality: CRITICAL}
+  guarded: &guarded {timeoutMs: 400, circuitBreaker: true, retryAttempts: 2, backoffMs: 100, backoffJitter: true, encrypted: true}
+  user: &user {timeoutMs: 8000, latencyMs: 20, encrypted: true}
+
+scenarios:
+  modular-monolith:
+    en: {name: "Demo 1 · Modular monolith", description: "One deployable unit with module boundaries, a single instance on purpose and criteria that say when to rethink it.", try: "Open the designer, set the replicas of the application to 2 and save: the decision about the single instance asks for a review."}
+    pt: {name: "Demo 1 · Monólito modular", description: "Uma unidade implantável com fronteiras entre módulos, uma única instância por escolha e critérios que dizem quando repensar.", try: "Abra o Designer, altere as réplicas da aplicação para 2 e salve: a decisão sobre a instância única pede revisão."}
+    components:
+      web: [WEB_APPLICATION, Web client, {entryPoint: true}]
+      proxy: [REVERSE_PROXY, Reverse proxy, {replicas: 2, capacityRps: 3000, latencyMs: 3, healthCheck: true, recoveryStrategy: FAILOVER}]
+      app: [MODULAR_MONOLITH, Core application, {replicas: 1, capacityRps: 300, latencyMs: 30, healthCheck: true, recoveryStrategy: RESTART, criticality: CRITICAL, boundedContext: "Orders, Billing, Catalog", businessFlow: "Purchase, Catalogue", technology: Spring Boot, environment: production}]
+      db: [POSTGRESQL, Core database, {<<: *store, backup: true, healthCheck: true, recoveryStrategy: BACKUP_RESTORE, criticality: CRITICAL}]
+      queue: [RABBITMQ, Outbox queue, {replicas: 1, capacityRps: 2000, latencyMs: 2, maxQueueDepth: 100000}]
+      worker: [WORKER, Notification worker, {replicas: 1, consumerRate: 80, idempotent: true}]
+    connections:
+      - [web, proxy, HTTP, *user]
+      - [proxy, app, HTTP, {timeoutMs: 5000}]
+      - [app, db, JDBC, {timeoutMs: 1000, callsPerRequest: 2}]
+      - [app, queue, MESSAGING, {callsPerRequest: 0.2, retryAttempts: 5}]
+      - [queue, worker, MESSAGING, {retryAttempts: 3}]
+    decisions:
+      - title: {en: Keep the modules in one deployable unit, pt: Manter os módulos em uma única unidade implantável}
+        context: {en: "One team, boundaries still moving, three business modules.", pt: "Uma equipe, fronteiras ainda em mudança, três módulos de negócio."}
+        problem: {en: Splitting now would freeze boundaries that are not understood yet., pt: Separar agora congelaria fronteiras que ainda não são compreendidas.}
+        decision: {en: "Orders, Billing and Catalog live in the same process and talk through internal interfaces.", pt: "Pedidos, Cobrança e Catálogo ficam no mesmo processo e conversam por interfaces internas."}
+        justification: {en: Refactoring a boundary inside one code base costs hours instead of weeks., pt: Refatorar uma fronteira em uma única base custa horas em vez de semanas.}
+        alternatives: {en: ["Microservices: independent releases at the price of a distributed system"], pt: ["Microsserviços: entregas independentes ao preço de um sistema distribuído"]}
+        positive: {en: [Simple operation, Local transactions], pt: [Operação simples, Transações locais]}
+        negative: {en: [The whole application is released together], pt: [A aplicação inteira é entregue junta]}
+        assumptions: {en: [One team changes all modules], pt: [Uma única equipe altera todos os módulos]}
+        constraints: {en: [No module reads the tables of another one], pt: [Nenhum módulo lê as tabelas de outro]}
+        owners: [Architecture team]
+        components: [app]
+        links: [[BOUNDED_CONTEXT, Orders], [BOUNDED_CONTEXT, Billing]]
+        triggers:
+          - {type: SERVICE_ADDED, severity: HIGH}
+          - {type: COUPLING, target: app, operator: GT, value: 8, severity: MEDIUM}
+      - title: {en: Run a single instance of the application, pt: Executar uma única instância da aplicação}
+        context: {en: "Sessions and scheduled jobs live in memory. The load fits one instance.", pt: "Sessões e tarefas agendadas vivem em memória. A carga cabe em uma instância."}
+        problem: {en: More instances would run the scheduled jobs more than once., pt: Mais instâncias executariam as tarefas agendadas mais de uma vez.}
+        decision: {en: The application runs with exactly one instance., pt: A aplicação roda com exatamente uma instância.}
+        justification: {en: It avoids a distributed session and a lock that nobody needs yet., pt: Evita uma sessão distribuída e um lock que ninguém precisa ainda.}
+        alternatives: {en: ["Two instances with external sessions"], pt: ["Duas instâncias com sessões externas"]}
+        positive: {en: [No coordination between instances], pt: [Nenhuma coordenação entre instâncias]}
+        negative: {en: [Every restart is an outage], pt: [Toda reinicialização é uma indisponibilidade]}
+        assumptions: {en: [Single instance], pt: [Instância única]}
+        owners: [Platform team]
+        components: [app]
+        triggers:
+          - {type: INSTANCES, target: app, operator: GT, value: 1, severity: HIGH, note: {en: Sessions and jobs must leave the memory first., pt: Sessões e tarefas precisam sair da memória antes.}}
+          - {type: REVIEW_DATE, value: +180d, severity: LOW}
+    simulation: {name: {en: Campaign traffic, pt: Tráfego de campanha}, rps: 120, faults: [{type: TRAFFIC_SPIKE, at: 15, for: 25, magnitude: 4}]}
+
+  fragile-microservices:
+    en: {name: "Demo 2 · Microservices without resilience", description: "Synchronous chain, one instance of everything and a shared database: a small failure reaches the customer.", try: "In the Resilience studio, apply the recommendations of the simulation virtually and compare."}
+    pt: {name: "Demo 2 · Microsserviços sem resiliência", description: "Cadeia síncrona, uma instância de tudo e um banco compartilhado: uma falha pequena chega ao cliente.", try: "No Resilience Studio, aplique virtualmente as recomendações da simulação e compare."}
+    components:
+      web: [WEB_APPLICATION, Web store, {entryPoint: true}]
+      gateway: [API_GATEWAY, API gateway, {replicas: 1, capacityRps: 1500, latencyMs: 4, criticality: CRITICAL}]
+      auth: [KEYCLOAK, Identity provider, {replicas: 1, capacityRps: 600, latencyMs: 15}]
+      orders: [MICROSERVICE, Orders, {<<: *weak, criticality: CRITICAL, businessFlow: Purchase}]
+      payment: [MICROSERVICE, Payment, {<<: *weak, criticality: CRITICAL, businessFlow: Purchase}]
+      inventory: [MICROSERVICE, Inventory, {<<: *weak, businessFlow: "Purchase, Browse"}]
+      pricing: [MICROSERVICE, Pricing, {<<: *weak, businessFlow: "Purchase, Browse"}]
+      db: [POSTGRESQL, Shared database, {<<: *store, criticality: CRITICAL}]
+      bank: [EXTERNAL_API, Bank, {external: true, latencyMs: 180}]
+    connections:
+      - [web, gateway, HTTP, {latencyMs: 20}]
+      - [gateway, auth, REST]
+      - [gateway, orders, REST]
+      - [gateway, inventory, REST, {callsPerRequest: 0.6}]
+      - [orders, payment, REST]
+      - [orders, inventory, REST]
+      - [inventory, pricing, REST]
+      - [payment, bank, REST]
+      - [orders, db, JDBC]
+      - [payment, db, JDBC]
+      - [inventory, db, JDBC]
+      - [pricing, db, JDBC]
+    decisions:
+      - title: {en: Synchronous REST between services, pt: REST síncrono entre os serviços}
+        context: {en: The team knows REST and wanted to deliver fast., pt: A equipe conhece REST e queria entregar rápido.}
+        problem: {en: Services need data from each other to answer., pt: Os serviços precisam de dados uns dos outros para responder.}
+        decision: {en: Every service calls the others directly by REST., pt: Cada serviço chama os outros diretamente por REST.}
+        justification: {en: It is the simplest option to build., pt: É a opção mais simples de construir.}
+        alternatives: {en: ["Events with local copies of the data"], pt: ["Eventos com cópias locais dos dados"]}
+        components: [orders, payment, inventory, pricing]
+        triggers:
+          - {type: INDICATOR, subject: resilience, operator: LT, value: 50, severity: HIGH, note: {en: The simplicity stops paying off when one failure stops everything., pt: A simplicidade deixa de compensar quando uma falha para tudo.}}
+          - {type: NEW_SINGLE_POINT_OF_FAILURE, severity: MEDIUM}
+    simulation: {name: {en: Pricing becomes slow, pt: Preços fica lento}, rps: 60, faults: [{type: LATENCY_INCREASE, target: pricing, at: 10, for: 30, magnitude: 60}]}
+
+  resilient-microservices:
+    en: {name: "Demo 3 · Resilient microservices", description: "The same store with timeouts, circuit breakers, fallbacks, messaging, replicas in three zones and failover.", try: "Repeat the failure of a zone and look at the mechanisms that acted. Then compare with every mechanism switched off."}
+    pt: {name: "Demo 3 · Microsserviços resilientes", description: "A mesma loja com timeouts, circuit breakers, fallbacks, mensageria, réplicas em três zonas e failover.", try: "Repita a queda de uma zona e veja os mecanismos que atuaram. Depois compare com todos os mecanismos desligados."}
+    components:
+      web: [WEB_APPLICATION, Web store, {entryPoint: true}]
+      gateway: [API_GATEWAY, API gateway, {<<: *strong, capacityRps: 1500, latencyMs: 4, rateLimiting: true, rateLimitRps: 2500, criticality: CRITICAL}]
+      orders: [MICROSERVICE, Orders, {<<: *strong, criticality: CRITICAL, businessFlow: Purchase, boundedContext: Orders}]
+      payment: [MICROSERVICE, Payment, {<<: *strong, criticality: CRITICAL, businessFlow: Purchase, boundedContext: Payments}]
+      recommend: [MICROSERVICE, Recommendations, {<<: *strong, criticality: LOW, boundedContext: Discovery}]
+      ordersdb: [POSTGRESQL, Orders DB, *safeStore]
+      paydb: [POSTGRESQL, Payments DB, *safeStore]
+      bus: [APACHE_KAFKA, Event bus, {replicas: 3, capacityRps: 5000, latencyMs: 3, maxQueueDepth: 500000, backpressure: true, healthCheck: true, recoveryStrategy: MULTI_ZONE, zone: "zone-a, zone-b, zone-c", region: region-1}]
+      notify: [MESSAGE_CONSUMER, Notifications, {<<: *strong, consumerRate: 150}]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, {managed: true}]
+    connections:
+      - [web, gateway, HTTP, *user]
+      - [gateway, orders, REST, {<<: *guarded, retryAttempts: 1, circuitBreaker: false}] # On the only path to a sale, an open breaker would last longer than the failover.
+      - [gateway, recommend, REST, {<<: *guarded, timeoutMs: 200, fallback: true, bulkhead: true, bulkheadShare: 0.2, callsPerRequest: 0.5}]
+      - [orders, payment, REST, *guarded]
+      - [orders, ordersdb, JDBC, {timeoutMs: 300, retryAttempts: 1}]
+      - [payment, paydb, JDBC, {timeoutMs: 300, retryAttempts: 1}]
+      - [orders, bus, EVENT, {retryAttempts: 5}]
+      - [bus, notify, EVENT, {retryAttempts: 3}]
+      - [bus, dlq, MESSAGING, {callsPerRequest: 0}]
+    decisions:
+      - title: {en: Optional features never stop a purchase, pt: Recursos opcionais nunca impedem uma compra}
+        context: {en: Recommendations are useful but nobody needs them to pay., pt: Recomendações são úteis, mas ninguém precisa delas para pagar.}
+        problem: {en: A slow optional service was able to take the gateway down., pt: Um serviço opcional lento era capaz de derrubar o gateway.}
+        decision: {en: "Calls to optional services have a timeout, a bulkhead, a circuit breaker and a fallback.", pt: "Chamadas a serviços opcionais têm timeout, bulkhead, circuit breaker e fallback."}
+        justification: {en: A purchase without suggestions is better than no purchase., pt: Uma compra sem sugestões é melhor do que nenhuma compra.}
+        alternatives: {en: ["Load the suggestions in the browser"], pt: ["Carregar as sugestões no navegador"]}
+        positive: {en: [The purchase survives], pt: [A compra sobrevive]}
+        negative: {en: [Suggestions may be generic], pt: [As sugestões podem ser genéricas]}
+        assumptions: {en: [Suggestions are optional], pt: [As sugestões são opcionais]}
+        validation: {en: ["In a simulation without Recommendations, Orders stays at least degraded"], pt: ["Em uma simulação sem Recomendações, Pedidos permanece no mínimo degradado"]}
+        owners: [Store team]
+        components: [gateway, recommend]
+        links: [[PATTERN, Circuit breaker], [PATTERN, Bulkhead], [BUSINESS_FLOW, Purchase]]
+        triggers:
+          - {type: SIMULATION, target: orders, condition: recommend, value: DEGRADED, severity: CRITICAL, strict: true}
+          - {type: INDICATOR, subject: faultTolerance, operator: LT, value: 60, severity: MEDIUM}
+    simulation: {name: {en: Recommendations down, pt: Recomendações fora do ar}, rps: 150, faults: [{type: COMPONENT_DOWN, target: recommend, at: 10, for: 0}, {type: ZONE_DOWN, location: zone-a, at: 30, for: 20}]}
+
+  event-driven:
+    en: {name: "Demo 4 · Event-driven architecture", description: "Orders publishes events. Consumers stop, fail and recover without the customer noticing.", try: "Remove the dead letter queue in the designer, run the scenario again and compare the backlog."}
+    pt: {name: "Demo 4 · Arquitetura orientada a eventos", description: "Pedidos publica eventos. Consumidores param, falham e se recuperam sem o cliente perceber.", try: "Remova a dead letter queue no Designer, execute o cenário novamente e compare o acúmulo."}
+    components:
+      app: [MOBILE_APPLICATION, Mobile app, {entryPoint: true}]
+      orders: [MICROSERVICE, Orders, {<<: *strong, criticality: CRITICAL, businessFlow: Purchase}]
+      db: [POSTGRESQL, Orders DB, *safeStore]
+      bus: [APACHE_KAFKA, Order events, {replicas: 3, capacityRps: 5000, latencyMs: 3, maxQueueDepth: 20000, backpressure: true, healthCheck: true, recoveryStrategy: FAILOVER, criticality: HIGH}]
+      billing: [MESSAGE_CONSUMER, Billing, {replicas: 2, consumerRate: 60, idempotent: true, healthCheck: true, recoveryStrategy: RESTART, businessFlow: Invoicing}]
+      shipping: [MESSAGE_CONSUMER, Shipping, {replicas: 1, consumerRate: 120, idempotent: true, healthCheck: true, recoveryStrategy: RESTART, businessFlow: Delivery}]
+      mail: [MESSAGE_CONSUMER, E-mail, {replicas: 1, consumerRate: 130, healthCheck: true, recoveryStrategy: RESTART}]
+      dlq: [DEAD_LETTER_QUEUE, Dead letters, {managed: true}]
+    connections:
+      - [app, orders, REST, *user]
+      - [orders, db, JDBC, {timeoutMs: 300, retryAttempts: 1}]
+      - [orders, bus, EVENT, {retryAttempts: 5}]
+      - [bus, billing, EVENT, {retryAttempts: 3}]
+      - [bus, shipping, EVENT, {retryAttempts: 3}]
+      - [bus, mail, EVENT, {retryAttempts: 2}]
+      - [bus, dlq, MESSAGING, {callsPerRequest: 0}]
+    decisions:
+      - title: {en: Side effects of an order are events, pt: Os efeitos de um pedido são eventos}
+        context: {en: "Invoices, delivery and messages do not need to happen before the answer.", pt: "Notas, entrega e mensagens não precisam acontecer antes da resposta."}
+        problem: {en: The order failed whenever one of them failed., pt: O pedido falhava sempre que um deles falhava.}
+        decision: {en: Orders publishes one event and each consumer works at its own pace., pt: Pedidos publica um evento e cada consumidor trabalha no próprio ritmo.}
+        justification: {en: The customer only waits for what matters to the customer., pt: O cliente só espera pelo que importa para o cliente.}
+        alternatives: {en: ["Synchronous calls with fallbacks"], pt: ["Chamadas síncronas com fallbacks"]}
+        assumptions: {en: [Consumers are idempotent], pt: [Consumidores são idempotentes]}
+        owners: [Orders team]
+        components: [orders, bus, billing, shipping]
+        triggers:
+          - {type: SIMULATION, target: orders, condition: shipping, value: DEGRADED, severity: HIGH, strict: true}
+          - {type: COMMUNICATION_STYLE_CHANGED, severity: HIGH, strict: true}
+      - title: {en: Messages that fail three times go to a dead letter queue, pt: Mensagens que falham três vezes vão para uma dead letter queue}
+        context: {en: One malformed event blocked the queue for hours., pt: Um evento malformado bloqueou a fila por horas.}
+        problem: {en: Endless redelivery takes the time of the good messages., pt: A reentrega sem fim toma o tempo das mensagens boas.}
+        decision: {en: After three attempts the message is moved and somebody is told., pt: Após três tentativas a mensagem é movida e alguém é avisado.}
+        justification: {en: Progress is more important than order in this flow., pt: Avançar é mais importante do que a ordem neste fluxo.}
+        owners: [Platform team]
+        components: [bus, dlq]
+        triggers:
+          - {type: COMPONENT_REMOVED, target: dlq, severity: CRITICAL, strict: true}
+    simulation: {name: {en: Shipping stops and e-mail fails, pt: Entrega para e e-mail falha}, rps: 80, faults: [{type: CONSUMER_LOSS, target: shipping, at: 10, for: 20}, {type: PROCESSING_FAILURE, target: mail, at: 15, for: 25, magnitude: 0.4}]}
+
+  architecture-drift:
+    en: {name: "Demo 5 · Architecture drift", description: "The architecture moved on and nobody updated the decisions. Each divergence carries its evidence.", try: "Open Decision intelligence and answer the alerts: confirm, update, replace or accept the risk."}
+    pt: {name: "Demo 5 · Architecture drift", description: "A arquitetura evoluiu e ninguém atualizou as decisões. Cada divergência traz a sua evidência.", try: "Abra Decision Intelligence e responda aos alertas: confirme, atualize, substitua ou aceite o risco."}
+    components:
+      web: [WEB_APPLICATION, Back office, {entryPoint: true}]
+      app: [MODULAR_MONOLITH, ERP, {replicas: 1, capacityRps: 250, latencyMs: 40, criticality: CRITICAL, technology: Java, provider: On-premises, businessFlow: Accounting}]
+      db: [POSTGRESQL, ERP database, {<<: *store, backup: true, criticality: CRITICAL}]
+      reports: [BATCH_PROCESSOR, Monthly reports, {replicas: 1}]
+    connections:
+      - [web, app, HTTP, *user]
+      - [app, db, JDBC, {timeoutMs: 1000}]
+      - [reports, db, JDBC, {timeoutMs: 60000}]
+    decisions:
+      - title: {en: Single instance with sessions in memory, pt: Instância única com sessões em memória}
+        context: {en: Forty people use the system in office hours., pt: Quarenta pessoas usam o sistema em horário comercial.}
+        decision: {en: One instance keeps the sessions in memory., pt: Uma instância mantém as sessões em memória.}
+        justification: {en: There is no need for a distributed session., pt: Não há necessidade de sessão distribuída.}
+        assumptions: {en: [Single instance], pt: [Instância única]}
+        owners: [ERP team]
+        components: [app]
+        triggers:
+          - {type: INSTANCES, target: app, operator: GT, value: 1, severity: CRITICAL, strict: true}
+          - {type: SCALING_STRATEGY_CHANGED, target: app, severity: MEDIUM}
+      - title: {en: PostgreSQL is the only database, pt: PostgreSQL é o único banco de dados}
+        context: {en: The team operates one database well., pt: A equipe opera bem um banco.}
+        decision: {en: All modules use PostgreSQL., pt: Todos os módulos usam PostgreSQL.}
+        justification: {en: "One backup, one monitoring, one set of skills.", pt: "Um backup, um monitoramento, um conjunto de habilidades."}
+        owners: [Data team]
+        components: [db]
+        links: [[TECHNOLOGY, PostgreSQL]]
+        triggers:
+          - {type: DATABASE_CHANGED, target: app, severity: HIGH}
+      - title: {en: Everything runs on our own servers, pt: Tudo roda em servidores próprios}
+        context: {en: Accounting data could not leave the company., pt: Os dados contábeis não podiam sair da empresa.}
+        decision: {en: No cloud provider is used., pt: Nenhum provedor de nuvem é usado.}
+        justification: {en: Legal requirement of 2024., pt: Exigência jurídica de 2024.}
+        owners: [Infrastructure]
+        components: [app]
+        triggers:
+          - {type: PROVIDER_CHANGED, target: app, severity: HIGH, strict: true}
+          - {type: SERVICE_ADDED, severity: MEDIUM}
+          - {type: DEPENDENCY_ADDED, target: app, severity: LOW}
+    evolution:
+      name: {en: What is running today, pt: O que está em execução hoje}
+      set:
+        app: {replicas: 3, autoscaling: true, maxReplicas: 6, provider: Cloud}
+      components:
+        tax: [MICROSERVICE, Tax engine, {<<: *weak, provider: Cloud}]
+        search: [MONGODB, Document store, {replicas: 1, capacityRps: 800, latencyMs: 8, technology: MongoDB}]
+      connections:
+        - [app, tax, REST]
+        - [app, search, TCP]
+    simulation: {name: {en: Tax engine down, pt: Motor fiscal fora do ar}, rps: 40, faults: [{type: COMPONENT_DOWN, target: tax, at: 10, for: 25}]}
+
+  integrated-governance:
+    en: {name: "Demo 6 · Simulation as evidence", description: "The decision promises that payments survive without notifications. The simulation shows something else.", try: "Add a fallback between Payment and Notifications, run the scenario again and see the alert being cleared by the new evidence."}
+    pt: {name: "Demo 6 · Simulação como evidência", description: "A decisão promete que pagamentos sobrevivem sem notificações. A simulação mostra outra coisa.", try: "Adicione um fallback entre Pagamento e Notificações, execute o cenário novamente e veja o alerta ser encerrado pela nova evidência."}
+    components:
+      web: [WEB_APPLICATION, Checkout page, {entryPoint: true}]
+      gateway: [API_GATEWAY, API gateway, {<<: *strong, capacityRps: 1500, latencyMs: 4, criticality: CRITICAL}]
+      payment: [MICROSERVICE, Payment, {<<: *strong, criticality: CRITICAL, businessFlow: Payment, boundedContext: Payments}]
+      notify: [MICROSERVICE, Notifications, {<<: *weak, criticality: LOW}]
+      paydb: [POSTGRESQL, Payments DB, *safeStore]
+      mail: [EXTERNAL_API, E-mail provider, {external: true, latencyMs: 120}]
+    connections:
+      - [web, gateway, HTTP, *user]
+      - [gateway, payment, REST, *guarded]
+      - [payment, paydb, JDBC, {timeoutMs: 300, retryAttempts: 1}]
+      - [payment, notify, REST, {timeoutMs: 1500}]
+      - [notify, mail, REST, {timeoutMs: 1000}]
+    decisions:
+      - title: {en: Payments work without notifications, pt: Pagamentos funcionam sem notificações}
+        context: {en: "The receipt by e-mail is a courtesy. The payment is a contract.", pt: "O recibo por e-mail é uma cortesia. O pagamento é um contrato."}
+        problem: {en: The provider of e-mail is outside our control., pt: O provedor de e-mail está fora do nosso controle.}
+        decision: {en: "When Notifications is down, Payment stays at least partially operational.", pt: "Quando Notificações está fora do ar, Pagamento permanece ao menos parcialmente operacional."}
+        justification: {en: Nobody loses a sale because of a receipt., pt: Ninguém perde uma venda por causa de um recibo.}
+        alternatives: {en: ["Send the receipt from the page of the customer"], pt: ["Enviar o recibo a partir da página do cliente"]}
+        positive: {en: [Sales do not depend on e-mail], pt: [As vendas não dependem do e-mail]}
+        negative: {en: [Some receipts arrive late], pt: [Alguns recibos chegam atrasados]}
+        assumptions: {en: [The receipt can be sent later], pt: [O recibo pode ser enviado depois]}
+        constraints: {en: [The payment must be confirmed in two seconds], pt: [O pagamento deve ser confirmado em dois segundos]}
+        validation: {en: ["Simulate Notifications down and check that Payment is at most degraded"], pt: ["Simular Notificações fora do ar e verificar que Pagamento fica no máximo degradado"]}
+        owners: [Payments team]
+        components: [payment, notify]
+        links: [[BUSINESS_FLOW, Payment]]
+        triggers:
+          - {type: SIMULATION, target: payment, condition: notify, value: DEGRADED, severity: CRITICAL, strict: true}
+          - {type: REVIEW_DATE, value: +365d, severity: LOW}
+    simulation: {name: {en: Notifications down, pt: Notificações fora do ar}, rps: 100, faults: [{type: COMPONENT_DOWN, target: notify, at: 10, for: 30}]}

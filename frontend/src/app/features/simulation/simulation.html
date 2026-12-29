@@ -22,25 +22,13 @@
               <label class="check"><input type="checkbox" [checked]="config().retriesEnabled" (change)="set({ retriesEnabled: $any($event.target).checked })" />{{ 'simulation.retries' | t }}</label>
               <label class="check"><input type="checkbox" [checked]="config().circuitBreakersEnabled" (change)="set({ circuitBreakersEnabled: $any($event.target).checked })" />{{ 'simulation.breakers' | t }}</label>
               <label class="check"><input type="checkbox" [checked]="config().fallbacksEnabled" (change)="set({ fallbacksEnabled: $any($event.target).checked })" />{{ 'simulation.fallbacks' | t }}</label>
+              <label class="check"><input type="checkbox" [checked]="config().explicitPatterns" (change)="set({ explicitPatterns: $any($event.target).checked })" />{{ 'simulation.explicit' | t }}</label>
+              <p class="muted small">{{ 'simulation.explicitHint' | t }}</p>
             </div>
           </section>
           <section class="panel form">
             <header><h2>{{ 'simulation.events' | t }}</h2><button type="button" class="btn" [disabled]="config().faults.length >= 50" (click)="addFault()"><i class="pi pi-plus" aria-hidden="true"></i>{{ 'simulation.addEvent' | t }}</button></header>
-            @for (f of config().faults; track $index) {
-              <fieldset>
-                <legend class="sr-only">{{ 'simulation.event' | t: { n: $index + 1 } }}</legend>
-                <div class="row nowrap"><select class="input" [attr.aria-label]="'simulation.eventType' | t" (change)="changeFault($index, { type: $any($event.target).value })">@for (type of faultTypes; track type) {<option [value]="type" [selected]="type === f.type">{{ type | label }}</option>}</select>
-                  <button type="button" class="btn quiet icon" [attr.aria-label]="('action.delete' | t) + ' ' + ('simulation.event' | t: { n: $index + 1 })" (click)="removeFault($index)"><i class="pi pi-trash" aria-hidden="true"></i></button></div>
-                @if (needsComponent(f.type)) {
-                  <select class="input" [attr.aria-label]="'field.component' | t" (change)="changeFault($index, { componentId: $any($event.target).value })">@for (c of a.components; track c.id) {<option [value]="c.id" [selected]="c.id === f.componentId">{{ c.name }}</option>}</select>
-                }
-                <div class="fields three">
-                  <label class="field"><span>{{ 'simulation.at' | t }}</span><input class="input" type="number" min="0" [max]="config().durationSeconds" step="1" [value]="f.atSecond" (input)="faultNumber($index, 'atSecond', $any($event.target))" /></label>
-                  <label class="field"><span>{{ 'simulation.for' | t }}</span><input class="input" type="number" min="0" max="1800" step="1" [value]="f.durationSeconds" (input)="faultNumber($index, 'durationSeconds', $any($event.target))" /></label>
-                  @if (magnitude(f.type); as m) {<label class="field"><span>{{ m.label | t }}</span><input class="input" type="number" min="0" [max]="m.max" step="any" [value]="f.magnitude" (input)="faultNumber($index, 'magnitude', $any($event.target))" /></label>}
-                </div>
-              </fieldset>
-            } @empty {<p class="muted">{{ 'simulation.noEvents' | t }}</p>}
+            <app-fault-list [model]="a" [duration]="config().durationSeconds" [faults]="config().faults" (faultsChange)="set({ faults: $event })" />
             <p class="muted small">{{ 'simulation.durationHint' | t }}</p>
             <button type="button" class="btn primary" [disabled]="running()" (click)="start()"><i class="pi pi-play" aria-hidden="true"></i>{{ 'simulation.start' | t }}</button>
             <div class="row"><button type="button" class="btn" [disabled]="!name().trim()" (click)="saveScenario()">{{ 'simulation.saveScenario' | t }}</button>@if (scenario()) {<button type="button" class="btn quiet" (click)="deleteScenario()">{{ 'action.delete' | t }}</button>}</div>
@@ -55,6 +43,8 @@
             <div class="controls">
               @if (player.playing()) {<button type="button" class="btn primary" (click)="player.pause()"><i class="pi pi-pause" aria-hidden="true"></i>{{ 'simulation.pause' | t }}</button>}
               @else {<button type="button" class="btn primary" [disabled]="!player.frames().length" (click)="player.play()"><i class="pi pi-play" aria-hidden="true"></i>{{ 'simulation.continue' | t }}</button>}
+              <button type="button" class="btn icon" [disabled]="!player.frames().length" [attr.aria-label]="'simulation.stepBack' | t" [title]="'simulation.stepBack' | t" (click)="player.step(-1)"><i class="pi pi-step-backward" aria-hidden="true"></i></button>
+              <button type="button" class="btn icon" [disabled]="!player.frames().length" [attr.aria-label]="'simulation.stepForward' | t" [title]="'simulation.stepForward' | t" (click)="player.step(1)"><i class="pi pi-step-forward" aria-hidden="true"></i></button>
               <button type="button" class="btn" [disabled]="!player.frames().length" (click)="player.restart()"><i class="pi pi-replay" aria-hidden="true"></i>{{ 'simulation.restart' | t }}</button>
               <button type="button" class="btn" [disabled]="!running() && !player.playing()" (click)="cancel()"><i class="pi pi-stop" aria-hidden="true"></i>{{ 'action.cancel' | t }}</button>
               <label class="row">{{ 'simulation.speed' | t }}<select class="input speed" (change)="player.speed.set(+$any($event.target).value)">@for (s of speeds; track s) {<option [value]="s" [selected]="s === player.speed()">{{ s }}×</option>}</select></label>

@@ -121,7 +121,7 @@
         </div>
       }
       <app-resizer [(width)]="rightWidth" [reverse]="true" [label]="'designer.resizeRight' | t" />
-      <app-property-panel [catalog]="c" role="region" [attr.aria-label]="'designer.properties' | t" />
+      <app-property-panel [catalog]="c" [projectId]="projectId()" role="region" [attr.aria-label]="'designer.properties' | t" />
     </div>
   }
 }

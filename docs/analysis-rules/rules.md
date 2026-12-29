@@ -7,7 +7,7 @@
 
 ### AR001 Circular dependency
 
-**High** · Resilience, Coupling, Maintainability
+**High** · Coupling, Maintainability, Resilience
 
 Detects components that depend on each other in a closed loop, using strongly connected components. Applies when the model has connections. Loops made only of synchronous calls are confirmed problems; loops closed by messaging are reported as low risk.
 
@@ -37,7 +37,7 @@ Finds components that no entry point can reach. Applies when there is an entry p
 
 ### AR004 Excessive coupling
 
-**Medium** · Maintainability, Coupling · `maxFanOut` = 6
+**Medium** · Coupling, Maintainability · `maxFanOut` = 6
 
 Measures how many components a service calls synchronously. Applies to services. Threshold configurable in maxFanOut.
 
@@ -47,7 +47,7 @@ Measures how many components a service calls synchronously. Applies to services.
 
 ### AR005 Overly centralised service
 
-**Medium** · Scalability, Coupling · `maxCallerRatio` = 0.5, `minCallers` = 4
+**Medium** · Coupling, Scalability · `maxCallerRatio` = 0.5, `minCallers` = 4
 
 Finds services on which most of the others depend. Applies to models with three or more services. Configurable in minCallers and maxCallerRatio.
 
@@ -57,7 +57,7 @@ Finds services on which most of the others depend. Applies to models with three 
 
 ### AR006 Long synchronous chain
 
-**Medium** · Resilience, Performance, Coupling · `maxHops` = 4
+**Medium** · Coupling, Performance, Resilience · `maxHops` = 4
 
 Measures the longest sequence of synchronous calls from an entry point. Applies when there are synchronous connections. Configurable in maxHops.
 
@@ -87,7 +87,7 @@ Detects client applications connected directly to databases. Applies to connecti
 
 ### AR009 Inconsistent configuration
 
-**Medium** · Resilience, Maintainability
+**Medium** · Maintainability, Resilience
 
 Finds properties that contradict each other. Applies to components and connections with informed properties.
 
@@ -99,7 +99,7 @@ Finds properties that contradict each other. Applies to components and connectio
 
 ### AR010 Single point of failure
 
-**Critical** · Resilience, Availability · `criticalImpactRatio` = 0.5
+**Critical** · Availability, Resilience · `criticalImpactRatio` = 0.5
 
 Finds components without redundancy whose failure makes others unreachable. Applies to runtime components on synchronous paths. Direction and entry points are considered. Provider-managed components are accepted.
 
@@ -109,7 +109,7 @@ Finds components without redundancy whose failure makes others unreachable. Appl
 
 ### AR011 Critical component without redundancy
 
-**High** · Scalability, Availability
+**High** · Availability, Scalability
 
 Finds components of high criticality running as a single instance. Applies to components marked HIGH or CRITICAL that are not already reported as a single point of failure.
 
@@ -211,7 +211,7 @@ Checks whether orchestrators and balancers can detect a sick instance. Applies t
 
 ### AR021 Database shared between microservices
 
-**High** · Coupling, Scalability, Maintainability
+**High** · Coupling, Maintainability, Scalability
 
 Finds data stores written or read by more than one microservice. Applies to data stores used by microservices. Indexes, lakes and object storage are only a potential risk.
 
@@ -241,7 +241,7 @@ Checks encryption of stored data. Applies to data stores.
 
 ### AR024 Heavily read store without cache
 
-**Low** · Scalability, Performance · `minReaders` = 3
+**Low** · Performance, Scalability · `minReaders` = 3
 
 Finds stores used by several components without a cache nearby. Applies to transactional stores. Contextual, configurable in minReaders.
 
@@ -263,7 +263,7 @@ Checks the destination of messages that cannot be processed. Applies to queues a
 
 ### AR026 Messages without consumer
 
-**Medium** · Resilience, Maintainability
+**Medium** · Maintainability, Resilience
 
 Finds brokers that receive messages nobody consumes. Applies to brokers with producers.
 
@@ -379,7 +379,7 @@ Finds important components without metrics or a link to monitoring. Applies to H
 
 ### AR037 Potential bottleneck
 
-**Medium** · Scalability, Performance · `minRatio` = 0.5
+**Medium** · Performance, Scalability · `minRatio` = 0.5
 
 Compares the capacity of a component with what its callers can send. Requires capacityRps on both sides. Configurable in minRatio.
 

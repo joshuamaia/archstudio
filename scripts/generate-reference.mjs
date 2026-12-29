@@ -24,8 +24,8 @@ writeFileSync(
           rules
             .filter((r) => r.category === c)
             .map((r) => {
-              const parameters = Object.entries(r.defaults).map(([k, v]) => `\`${k}\` = ${v}`);
-              return `### ${r.id} ${r.text.name}\n\n**${title(r.severity)}** · ${r.dimensions.map(title).join(', ')}${parameters.length ? ` · ${parameters.join(', ')}` : ''}\n\n${r.text.description} ${r.text.criteria}\n\n- **Impact:** ${r.text.impact}\n- **Recommendation:** ${r.text.recommendation}\n- **Reference:** ${r.text.reference}\n`;
+              const parameters = Object.entries(r.defaults).sort().map(([k, v]) => `\`${k}\` = ${v}`);
+              return `### ${r.id} ${r.text.name}\n\n**${title(r.severity)}** · ${r.dimensions.map(title).sort().join(', ')}${parameters.length ? ` · ${parameters.join(', ')}` : ''}\n\n${r.text.description} ${r.text.criteria}\n\n- **Impact:** ${r.text.impact}\n- **Recommendation:** ${r.text.recommendation}\n- **Reference:** ${r.text.reference}\n`;
             })
             .join('\n'),
       )
@@ -35,6 +35,7 @@ writeFileSync(
 const catalog = await get('/api/v1/component-catalog');
 const builtIn = catalog.components.filter((c) => !c.custom);
 const templates = await get('/api/v1/templates');
+const demos = await get('/api/v1/demo-scenarios');
 writeFileSync(
   `${docs}/catalog.md`,
   `${note}# Components and templates\n\n## ${builtIn.length} component types\n\n` +
@@ -52,6 +53,8 @@ writeFileSync(
         t.name, t.antipattern ? 'Flawed on purpose' : 'Reference', t.componentCount, t.connectionCount, t.description,
       ]),
     ) +
+    `\n\n## ${demos.length} demonstrations\n\nComplete projects with decisions, versions and simulations, all fictitious. Create them in **Templates**.\n\n` +
+    table(['Demonstration', 'Description', 'Try this'], demos.map((d) => [d.name, d.description, d.hint])) +
     '\n',
 );
 
@@ -67,7 +70,7 @@ for (const [url, methods] of Object.entries(paths))
   }
 writeFileSync(
   `${docs}/api.md`,
-  `${note}# HTTP API\n\n${operations} operations. The interactive description with every field is at \`/swagger-ui/index.html\` of the running application, and the OpenAPI document at \`/v3/api-docs\`.\n\n- Errors follow RFC 9457 (\`application/problem+json\`) with a stable \`code\` and the \`correlationId\` that appears in the logs.\n- Changes that carry a \`revision\` return 409 when somebody saved first.\n- \`POST\` on \`simulations\`, \`analysis/stream\`, \`advisor\` and \`advisor/decision-draft\` answers with server-sent events. Closing the connection cancels the work.\n- \`Accept-Language: pt-BR\` or \`en-US\` chooses the language of texts.\n\n` +
+  `${note}# HTTP API\n\n${operations} operations. The interactive description with every field is at \`/swagger-ui/index.html\` of the running application, and the OpenAPI document at \`/v3/api-docs\`.\n\n- Errors follow RFC 9457 (\`application/problem+json\`) with a stable \`code\` and the \`correlationId\` that appears in the logs.\n- Changes that carry a \`revision\` return 409 when somebody saved first.\n- \`POST\` on \`simulations\`, \`analysis/stream\`, \`advisor\`, \`advisor/decision-draft\` and \`advisor/trigger-draft\` answer with server-sent events. Closing the connection cancels the work.\n- \`Accept-Language: pt-BR\` or \`en-US\` chooses the language of texts.\n\n` +
     Object.entries(groups).sort().map(([g, rows]) => `## ${title(g.replaceAll('-', ' '))}\n\n${table(['Method', 'Path'], rows)}`).join('\n\n') +
     '\n',
 );

@@ -13,7 +13,21 @@ public interface ViewDashboard {
     /** @param averageScore mean of the latest score of each project; null when nothing was analysed */
     record Dashboard(long projects, long architectures, long versions, long components, long analyses, long simulations,
                      Double averageScore, long criticalRisks, List<ProjectCard> recent, List<ProjectCard> favorites,
-                     List<SimulationCard> latestSimulations, List<EvolutionPoint> evolution) {
+                     List<SimulationCard> latestSimulations, List<EvolutionPoint> evolution,
+                     Governance governance) {
+    }
+
+    /**
+     * Latest assessment of each project that is not archived.
+     *
+     * @param governance mean of the projects that have something to govern; null when there is none
+     */
+    record Governance(int projects, Double resilience, Double governance, Double drift, long openAlerts, long pendingReviews,
+                      List<AttentionCard> attention) {
+    }
+
+    record AttentionCard(UUID projectId, String name, Double resilience, Double governance, double drift, int openAlerts,
+                         int pendingReviews) {
     }
 
     record ProjectCard(UUID id, String name, String category, String status, boolean favorite, int currentVersion,

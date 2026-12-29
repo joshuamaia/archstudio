@@ -15,11 +15,32 @@ const { items } = await (await fetch(`${base}/api/v1/projects?size=100`)).json()
 const store = items.find((p) => p.name === 'Aurora Store').id;
 const legacy = items.find((p) => p.name === 'Legacy Orders').id;
 
+// The resilience and governance pages show demonstration projects, created here and deleted at the end.
+const demos = {};
+for (const id of ['fragile-microservices', 'resilient-microservices', 'architecture-drift', 'integrated-governance']) {
+  const created = await fetch(`${base}/api/v1/demo-scenarios/${id}`, { method: 'POST' });
+  demos[id] = (await created.json()).projectId;
+}
+await new Promise((done) => setTimeout(done, 2000)); // The decisions are evaluated in the background.
+const fragile = `/projects/${demos['fragile-microservices']}`;
+const resilient = `/projects/${demos['resilient-microservices']}`;
+const drifted = `/projects/${demos['architecture-drift']}`;
+const evidence = `/projects/${demos['integrated-governance']}`;
+const breakDatabase = async (page) => {
+  await page.getByRole('button', { name: 'Database down' }).click();
+  await page.getByLabel('Name of the simulation').fill('Shared database stops');
+  await page.getByRole('button', { name: 'Run simulation' }).click();
+  await page.locator('app-impact-panel').waitFor();
+};
+
 const shots = {
   dashboard: { url: '/' },
   'dashboard-pt-dark': { url: '/', theme: 'dark', language: 'pt-BR' },
   projects: { url: '/projects' },
-  templates: { url: '/templates' },
+  templates: {
+    url: '/templates',
+    act: (page) => page.getByRole('heading', { name: 'References' }).evaluate((e) => e.scrollIntoView()),
+  },
   catalog: { url: '/catalog' },
   designer: {
     width: 1680,
@@ -53,16 +74,58 @@ const shots = {
       await page.waitForTimeout(500);
     },
   },
+  'resilience-dependencies': {
+    url: `${fragile}/resilience`,
+    act: (page) => page.locator('[data-node]').filter({ hasText: 'Shared database' }).click(),
+  },
+  'resilience-failure': {
+    url: `${fragile}/resilience?view=failure`,
+    height: 1100,
+    act: async (page) => {
+      await breakDatabase(page);
+      await page.getByLabel('Position in the simulation').fill('16');
+    },
+  },
+  'resilience-impact': {
+    url: `${fragile}/resilience?view=failure`,
+    theme: 'dark',
+    act: async (page) => {
+      await breakDatabase(page);
+      await page.getByRole('heading', { name: 'Blast radius' }).evaluate((e) => e.scrollIntoView());
+    },
+  },
+  'resilience-mechanisms': {
+    url: `${resilient}/resilience?view=mechanisms`,
+    act: (page) => page.locator('[data-node]').filter({ hasText: 'Orders' }).first().click(),
+  },
+  'resilience-comparison': {
+    url: `${resilient}/resilience?view=comparison`,
+    height: 1150,
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Compare', exact: true }).click();
+      await page.getByRole('row').nth(5).waitFor();
+      await page.waitForTimeout(800);
+    },
+  },
+  governance: { url: `${drifted}/governance`, height: 1000 },
+  'governance-alerts': { url: `${drifted}/governance?view=alerts` },
+  'governance-trace': {
+    url: `${evidence}/governance?view=trace`,
+    act: (page) => page.getByRole('button', { name: /ADR-0001/ }).click(),
+  },
+  'governance-matrix': { url: `${drifted}/governance?view=matrix`, height: 1100 },
+  'governance-drift': { url: `${drifted}/governance?view=drift` },
+  demonstrations: { url: '/templates' },
   capacity: { url: `/projects/${store}/capacity` },
   costs: { url: `/projects/${store}/costs` },
   versions: { url: `/projects/${legacy}/versions` },
-  decisions: { url: `/projects/${legacy}/decisions`, act: (page) => page.locator('.list button, .list a').first().click() },
+  decisions: { url: `${evidence}/decisions` },
   code: { url: `/projects/${store}/code` },
   // Asks the real model when the AI is on; otherwise shows how the page explains that it is off.
   advisor: {
     url: `/projects/${legacy}/advisor`,
     act: async (page) => {
-      const question = page.getByRole('button', { name: /main risks/ });
+      const question = page.getByRole('button', { name: /main risks/ }).last();
       if (!(await question.isVisible())) return;
       const done = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/advisor'));
       await question.click();
@@ -110,5 +173,6 @@ const work = async () => {
 };
 await Promise.all([work(), work(), work(), work()]);
 await browser.close();
+for (const id of Object.values(demos)) await fetch(`${base}/api/v1/projects/${id}`, { method: 'DELETE' });
 if (errors.length) console.error(errors.join('\n'));
 process.exitCode = errors.length ? 1 : 0;
